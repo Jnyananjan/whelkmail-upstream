@@ -66,12 +66,35 @@ const newsletter = [
   'From: Creator <creator@creator.patreon.example>',
 ]
 
+// Sent from Yahoo and Infomaniak, from samples shared in #10. Only Gmail's hop
+// and verdict were shared, so Gmail's internal hops above them are the ones
+// from the other samples.
+const yahoo = [
+  ...top,
+  'Return-Path: <me@yahoo.example>',
+  'Received: from sonic310-11.consmr.mail.ir2.yahoo.com (sonic310-11.consmr.mail.ir2.yahoo.com. [77.238.177.32]) by mx.google.com with ESMTPS id ffacd0b85a97d-4b3d5f16510si40098305f8f.342.2026.11.29.08.43.49 for <me@gmail.example> (version=TLS1_3 cipher=TLS_AES_128_GCM_SHA256 bits=128/128); Sun, 29 Nov 2026 08:43:49 -0800 (PST)',
+  'Received-SPF: pass (google.com: domain of me@yahoo.example designates 77.238.177.32 as permitted sender) client-ip=77.238.177.32;',
+  'Authentication-Results: mx.google.com; dkim=pass header.i=@yahoo.example header.s=s2048 header.b=fu7ZIhBE; spf=pass (google.com: domain of me@yahoo.example designates 77.238.177.32 as permitted sender) smtp.mailfrom=me@yahoo.example; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=yahoo.example',
+  'From: Me <me@yahoo.example>',
+]
+
+const infomaniak = [
+  ...top,
+  'Return-Path: <me@ikmail.example>',
+  'Received: from smtp-bc0d.mail.infomaniak.ch (smtp-bc0d.mail.infomaniak.ch. [45.157.188.13]) by mx.google.com with ESMTPS id ffacd0b85a97d-4ab7343e0desi61980572f8f.418.2026.11.29.08.44.34 for <me@gmail.example> (version=TLS1_3 cipher=TLS_AES_256_GCM_SHA384 bits=256/256); Sun, 29 Nov 2026 08:44:35 -0800 (PST)',
+  'Received-SPF: pass (google.com: domain of me@ikmail.example designates 45.157.188.13 as permitted sender) client-ip=45.157.188.13;',
+  'Authentication-Results: mx.google.com; dkim=pass header.i=@ikmail.example header.s=20210927 header.b=BSAWeiHc; spf=pass (google.com: domain of me@ikmail.example designates 45.157.188.13 as permitted sender) smtp.mailfrom=me@ikmail.example; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=ikmail.example',
+  'From: Me <me@ikmail.example>',
+]
+
 describe('Gmail receiver', () => {
   it.each([
     ['Gmail to Gmail', gmailToGmail, 5, 'mail-sor-f41.google.com', '209.85.220.41', 'gmail.example'],
     ['Outlook.com over IPv6', outlook, 5, 'mail-uksouthazolkn190110001.outbound.protection.outlook.com', '2a01:111:f403:d204::1', 'hotmail.example'],
     ['a Cloudflare Email Routing forward', cloudflare, 5, 'ba-bcc.cloudflare-email.net', '104.30.10.122', 'mydomain.example'],
     ['a newsletter over UTF8SMTPS', newsletter, 5, '201-192.static.patreon.example', '161.38.201.192', 'creator.patreon.example'],
+    ['Yahoo', yahoo, 5, 'sonic310-11.consmr.mail.ir2.yahoo.com', '77.238.177.32', 'yahoo.example'],
+    ['Infomaniak', infomaniak, 5, 'smtp-bc0d.mail.infomaniak.ch', '45.157.188.13', 'ikmail.example'],
   ])('finds the hop and verdict of %s', async (_name, lines, index, host, ip, dkimDomain) => {
     const headers = (await message(...lines)).headers
     const hop = gmail.findHop(headers)
