@@ -1,6 +1,7 @@
 import type { Email, Header } from 'postal-mime'
 import type { ForwarderVerdict } from '../../../../shared/forwarding'
 import { domainOf } from '../../../../shared/from-address'
+import { cloudflare } from './cloudflare'
 import { gmail } from './gmail'
 import { type AuthResults, type ReceivedHeader } from './headers'
 
@@ -78,7 +79,7 @@ export interface Forwarder {
 export const RECEIVERS: Receiver[] = [gmail]
 
 /** Forwarders with provider-specific checks. */
-export const FORWARDERS: Forwarder[] = []
+export const FORWARDERS: Forwarder[] = [cloudflare]
 
 /** The receiving server's hop, from the first receiver that recognises it. */
 export function findReceivingHop(headers: Header[], receivers: Receiver[] = RECEIVERS): ReceivingHop | null {
