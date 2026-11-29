@@ -12,16 +12,16 @@ import type { Receiver, ReceivingHop } from './index'
  * like this:
  *
  *   Delivered-To: …
- *   Received: by <IP> with SMTP id …          Gmail's internal hops, no from clause
- *   X-Received: by <IP> …                     (and other X- and ARC headers, ignored)
+ *   Received: by <IPv6> with SMTP id …;       Gmail's internal hops, no from clause
+ *   X-Received: by <IPv6> …                   (and other X- and ARC headers, ignored)
  *   Return-Path: …
  *   Received: from <helo> (<rdns>. [<ip>]) by mx.google.com with … for <…>    the hop
  *   Received-SPF: …
  *   Authentication-Results: mx.google.com; …  Gmail's own verdict
  *   …                                         everything below came from the sender
  *
- * The protocol after `with` varies (ESMTPS, SMTPS, UTF8SMTPS), so it isn't
- * checked. The values below are what the checks depend on; update them here if
+ * The protocol after `with` on the hop varies (ESMTPS, SMTPS, UTF8SMTPS), so
+ * it isn't checked. The values below are what the checks depend on; update them here if
  * Gmail changes its headers.
  */
 
@@ -31,10 +31,17 @@ const GMAIL_MX = 'mx.google.com'
 /** Authserv-id of Gmail's own `Authentication-Results`. */
 const GMAIL_AUTHSERV_ID = 'mx.google.com'
 
-/** One of Gmail's internal hops: no from clause, and an IP address as the `by` name. */
+/**
+ * Gmail's internal hop: exactly `by <IPv6> with SMTP id <id>;` and a date, with
+ * no from clause. Any other trace above the hop, such as an LMTP delivery by an
+ * IPv4 server or a `from (local transport)` line, belongs to another server and
+ * gives no hop.
+ */
+const GMAIL_INTERNAL_HOP = /^by ([0-9a-f:]+) with SMTP id [^\s;()]+;/i
+
 function isInternalHop(value: string): boolean {
-  const received = parseReceived(value)
-  return received.helo === null && received.by !== null && isIpAddress(received.by)
+  const address = value.replace(/\s+/g, ' ').trim().match(GMAIL_INTERNAL_HOP)?.[1]
+  return address !== undefined && address.includes(':') && isIpAddress(address)
 }
 
 /**

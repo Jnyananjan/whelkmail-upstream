@@ -129,6 +129,16 @@ describe('Gmail receiver', () => {
     expect(gmail.findHop((await message(...lines)).headers)).toBeNull()
   })
 
+  it.each([
+    ['an LMTP delivery by an IPv4 server', 'Received: by 192.0.2.10 with LMTP id y; date'],
+    ['an IPv6 server using another protocol', 'Received: by 2001:db8::10 with LMTP id y; date'],
+    ['a local transport with no HELO', 'Received: from (local transport) sender.example by 192.0.2.10 with SMTP id y; date'],
+    ['a from clause before an IPv6 by name', 'Received: from sender.example by 2001:db8::10 with SMTP id y; date'],
+  ])("doesn't take %s for one of Gmail's internal hops", async (_name, trace) => {
+    const lines = [top[0], trace, ...gmailToGmail.slice(1)]
+    expect(gmail.findHop((await message(...lines)).headers)).toBeNull()
+  })
+
   it("gives no hop when the first hop isn't Gmail's", async () => {
     const lines = [
       'Received: from mail.mydomain.example (mail.mydomain.example. [192.0.2.1]) by mx.mydomain.example with ESMTPS id z; date',

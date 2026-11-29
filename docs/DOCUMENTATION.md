@@ -115,7 +115,7 @@ Key constraints:
 
    | Provider | Kind | File | What is checked |
    |---|---|---|---|
-   | Gmail | receiver | `forwarding/gmail.ts` | Gmail adds its headers at the top, so everything above its hop is Gmail's. Below Gmail's internal hops (`Received: by <IP>`, no from clause), the first `Received` must be `by mx.google.com` and record the connecting IP; Gmail's verdict is the first `Authentication-Results` below it, before the next `Received`, with authserv-id `mx.google.com`. Anything else gives no hop. |
+   | Gmail | receiver | `forwarding/gmail.ts` | Gmail adds its headers at the top, so everything above its hop is Gmail's. Below Gmail's internal hops (exactly `Received: by <IPv6> with SMTP id …;`, no from clause), the first `Received` must be `by mx.google.com` and record the connecting IP; Gmail's verdict is the first `Authentication-Results` below it, before the next `Received`, with authserv-id `mx.google.com`. Anything else gives no hop. |
 
    The composer shows the address as its own entry in the From list, so it can be switched back before sending. `POST /api/messages/send` takes it as `fromEmail` and refuses (`from_address_not_allowed`) anything that isn't the account's own address or, with the setting on, another address on its exact domain (no subdomains). The From in the MIME, the relay call and the stored Sent copy all use it. A draft keeps only the account, so a reopened draft sends from the account's own address.
 3. Everything else is the normal send flow, so the reply leaves through the chosen account's own SMTP/relay and its copy follows that account's destination. Addresses of both accounts are excluded from To/Cc to avoid replying to yourself.
