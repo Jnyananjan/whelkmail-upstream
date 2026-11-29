@@ -27,15 +27,22 @@ function words(address: string): { v6: boolean; bits: number[] } | null {
   return { v6: true, bits }
 }
 
-/** Whether `address` is inside `range` (`192.0.2.0/24`, `2001:db8::/32`). */
+/**
+ * Whether `address` is inside `range` (`192.0.2.0/24`, `2001:db8::/32`). A
+ * malformed range, such as one with a missing, non-numeric or too long prefix,
+ * matches nothing.
+ */
 export function inRange(address: string, range: string): boolean {
-  const [base, length] = range.split('/')
-  const ip = words(address)
-  const net = words(base)
-  if (!ip || !net || ip.v6 !== net.v6) {
+  const parts = range.split('/')
+  if (parts.length !== 2 || !/^\d{1,3}$/.test(parts[1])) {
     return false
   }
-  let remaining = Number(length)
+  const ip = words(address)
+  const net = words(parts[0])
+  if (!ip || !net || ip.v6 !== net.v6 || Number(parts[1]) > (net.v6 ? 128 : 32)) {
+    return false
+  }
+  let remaining = Number(parts[1])
   for (let i = 0; i < ip.bits.length && remaining > 0; i++) {
     const take = Math.min(remaining, 32)
     const mask = take === 32 ? 0xffffffff : ~(0xffffffff >>> take) >>> 0
