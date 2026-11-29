@@ -1,6 +1,7 @@
 import type { Email, Header } from 'postal-mime'
 import type { ForwarderVerdict } from '../../../../shared/forwarding'
 import { domainOf } from '../../../../shared/from-address'
+import { gmail } from './gmail'
 import { type AuthResults, type ReceivedHeader } from './headers'
 
 /**
@@ -74,7 +75,7 @@ export interface Forwarder {
 }
 
 /** Receiving providers with known hop formats. Added one per provider. */
-export const RECEIVERS: Receiver[] = []
+export const RECEIVERS: Receiver[] = [gmail]
 
 /** Forwarders with provider-specific checks. */
 export const FORWARDERS: Forwarder[] = []
