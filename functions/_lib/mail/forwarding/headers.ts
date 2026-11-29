@@ -70,6 +70,9 @@ function validIp(token: string): string | null {
   return isIPv6(address) ? address.toLowerCase() : null
 }
 
+/** A valid IPv4 or IPv6 address, with or without an `IPv6:` prefix. */
+export const isIpAddress = (value: string): boolean => validIp(value) !== null
+
 /** Shaped like an IP address, valid or not: never read as a host name. */
 const looksLikeIp = (token: string): boolean => /^[\d.]+$/.test(token) || token.includes(':')
 
