@@ -6,11 +6,12 @@ import type { ReceivingHop } from './index'
  * The diagnostic report for a failed forwarder check: the headers the checks
  * read, masked so the user can paste it into a public issue.
  *
- * Masked: every address's local part, every domain that isn't a known mail
- * provider's (the user's own domains, and anything the sender chose), and IP
- * addresses outside the forwarders' published ranges. Signature values are
- * cut. Provider host names, `by` names, selectors and authentication results
- * stay, as they're what a report needs.
+ * Masked: every address's local part, every domain and host name that isn't a
+ * known mail provider's (the user's own domains, and anything the sender
+ * chose), subdomain labels included, and IP addresses outside the forwarders'
+ * published ranges, and DKIM selectors other than Cloudflare's and generic
+ * ones. Signature values are cut. Provider host names, those selectors and
+ * authentication results stay, as they're what a report needs.
  */
 
 /** Headers a report includes; everything else is left out. */
@@ -60,6 +61,14 @@ const cutValues = (text: string): string =>
     .replace(/(^|[\s;])(bh|b|z)\s*=[^;]*/g, '$1$2=…')
     .replace(/\bheader\.b\s*=\s*(?:"[^"]*"|[^\s;]+)/gi, 'header.b=…')
     .replace(/\bid\s+[^\s;()]+/g, 'id …')
+
+/**
+ * DKIM selectors that stay readable: Cloudflare's, which the checks read, and
+ * the generic ones providers use. Any other selector is the sender's own
+ * choice and may name them, so it's masked.
+ */
+const isKnownSelector = (selector: string): boolean =>
+  /^(?:cf2024-1|cf-bounce|selector\d|s\d+|\d+|arc-\d+)$/i.test(selector)
 
 /** Local parts that say nothing about the user. */
 const PUBLIC_LOCAL_PARTS = new Set(['postmaster', 'mailer-daemon'])
@@ -113,6 +122,8 @@ const IPV4 = /(?<![\w.:])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])/g
 class Masker {
   private readonly domains = new Map<string, string>()
   private readonly locals = new Map<string, string>()
+  private readonly labels = new Map<string, string>()
+  private readonly selectors = new Map<string, string>()
   private readonly keepIp: (ip: string) => boolean
 
   constructor(keepIp: (ip: string) => boolean) {
@@ -149,10 +160,18 @@ class Masker {
 
   mask(text: string): string {
     let masked = text
-    // Longest first, so a domain inside another is handled with it.
+    // Longest first, so a domain inside another is handled with it. Every
+    // label in front of a masked domain is masked too, each the same way
+    // everywhere, so `a.b.mydomain` stays a subdomain of `b.mydomain`.
     for (const [domain, placeholder] of [...this.domains].sort(([a], [b]) => b.length - a.length)) {
-      masked = masked.replace(new RegExp(`(?<![\\p{L}\\p{N}-])${escape(domain)}(?![\\p{L}\\p{N}-])`, 'giu'), placeholder)
+      masked = masked.replace(
+        new RegExp(`(?<![\\p{L}\\p{N}_.-])((?:[\\p{L}\\p{N}_-]+\\.)*)${escape(domain)}(?![\\p{L}\\p{N}-])`, 'giu'),
+        (_match, prefix: string) => `${this.maskLabels(prefix)}${placeholder}`,
+      )
     }
+    masked = masked.replace(/(^|[\s;.])(s|header\.s)\s*=\s*([^\s;]+)/g, (match, before: string, key: string, selector: string) =>
+      isKnownSelector(selector) ? match : `${before}${key}=${this.maskSelector(selector)}`,
+    )
     masked = masked.replace(ADDRESS, (_match, local: string, domain: string) => {
       const key = local.match(PROPERTY_KEY)?.[0] ?? ''
       return `${key}${this.maskLocal(local.slice(key.length))}@${domain}`
@@ -162,6 +181,29 @@ class Masker {
       .replace(IPV6, (ip) => (!isIpAddress(ip) || this.keepIp(ip) ? ip : 'ipv6'))
       .replace(IPV4, (ip) => (!isIpAddress(ip) || this.keepIp(ip) ? ip : 'ipv4'))
       .replace(LEFT_BEFORE_AT, (match, local: string) => (MASKED_LOCAL.test(local) ? match : 'user@'))
+  }
+
+  private maskSelector(selector: string): string {
+    const key = selector.toLowerCase()
+    if (!this.selectors.has(key)) {
+      this.selectors.set(key, `selector-${this.selectors.size + 1}`)
+    }
+    return this.selectors.get(key)!
+  }
+
+  /** `a.b.` as `sub1.sub2.`, each label masked the same way everywhere. */
+  private maskLabels(prefix: string): string {
+    return prefix
+      .split('.')
+      .slice(0, -1)
+      .map((label) => {
+        const key = label.toLowerCase()
+        if (!this.labels.has(key)) {
+          this.labels.set(key, `sub${this.labels.size + 1}`)
+        }
+        return `${this.labels.get(key)}.`
+      })
+      .join('')
   }
 
   private maskLocal(local: string): string {

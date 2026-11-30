@@ -253,7 +253,7 @@ describe('failure report', () => {
       hop: 'Received: from i-ba.cloudflare-email.net (mail.attacker.example. [198.51.100.7]) by mx.google.com with ESMTPS id c; date',
     })
     expect(check).toBe('hop')
-    expect(detail).toMatch(/^mail\.domain\d+\.example \[ipv4\]$/)
+    expect(detail).toMatch(/^sub\d+\.domain\d+\.example \[ipv4\]$/)
     expect(report).not.toContain('198.51.100.7')
     expect(report).toContain('(104.30.16.106)')
   })
@@ -263,7 +263,7 @@ describe('failure report', () => {
       routing: 'Received: from bg-bag.cloudflare-smtp.net (104.30.16.106) by mx.mydomain.example with ESMTPS id x for <proxmox@mydomain.example>; date',
     })
     expect(check).toBe('routing-received')
-    expect(detail).toMatch(/^by mx\.domain\d+\.example$/)
+    expect(detail).toMatch(/^by sub\d+\.domain\d+\.example$/)
     expect(report).toContain(`${detail!.slice(3)} with ESMTPS`)
   })
 

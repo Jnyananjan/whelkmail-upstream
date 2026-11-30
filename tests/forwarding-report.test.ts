@@ -49,8 +49,24 @@ describe('failureReport masking', () => {
       'mail.private.example [192.0.2.1]',
     )
     expect(text).not.toMatch(/private|selfhosted|192\.0\.2\.1/)
-    expect(text).toMatch(/^Authentication-Results: mx\.domain\d+\.example; spf=pass smtp\.helo=mail\.domain\d+\.example$/m)
-    expect(detail).toMatch(/^mail\.domain\d+\.example \[ipv4\]$/)
+    expect(text).not.toMatch(/\bmail\.|\bmx\.domain/)
+    expect(text).toMatch(/^Authentication-Results: sub\d+\.domain\d+\.example; spf=pass smtp\.helo=sub\d+\.domain\d+\.example$/m)
+    expect(detail).toMatch(/^sub\d+\.domain\d+\.example \[ipv4\]$/)
+  })
+
+  it('masks subdomain labels, keeping which name is under which', () => {
+    const { report: text } = report([
+      'Received-SPF: pass (google.com: domain of b1a@cf-bounce.notifications.private.example designates 104.30.16.106 as permitted sender)',
+      'Authentication-Results: mx.google.com; dkim=pass header.i=@notifications.private.example; dmarc=pass header.from=notifications.private.example; dkim=pass header.i=@private.example',
+    ])
+    expect(text).not.toMatch(/notifications|cf-bounce|private/)
+    const outer = text.match(/header\.from=(sub\d+)\.(domain\d+)\.example/)
+    expect(outer).not.toBeNull()
+    const [, label, domain] = outer!
+    expect(text).toMatch(new RegExp(`@sub\\d+\\.${label}\\.${domain}\\.example designates`))
+    expect(text).toContain(`header.i=@${label}.${domain}.example`)
+    expect(text).toContain(`header.i=@${domain}.example`)
+    expect(text).toContain('mx.google.com')
   })
 
   it('keeps providers, property keys and Cloudflare addresses readable', () => {
@@ -99,6 +115,17 @@ describe('failureReport masking', () => {
     expect(text).not.toMatch(/2001|abcd|192\.0\.2|\.2\.1/)
     expect(text).toContain('([ipv6])')
     expect(text).toContain('([IPv6:ipv6])')
+  })
+
+  it("masks the sender's own DKIM selectors, keeping Cloudflare's and generic ones", () => {
+    const { report: text } = report([
+      'Authentication-Results: mx.google.com; dkim=pass header.i=@a.example header.s=alice-laptop; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; dkim=pass header.i=@gmail.com header.s=20260707; dkim=pass header.i=@b.example header.s=selector1',
+      'DKIM-Signature: v=1; a=rsa-sha256; s=alice-laptop; d=a.example; bh=x; b=y',
+    ])
+    expect(text).not.toContain('alice-laptop')
+    expect(text).toContain('header.s=selector-1;')
+    expect(text).toContain('s=selector-1; d=')
+    expect(text).toMatch(/header\.s=cf2024-1.*header\.s=20260707.*header\.s=selector1/)
   })
 
   it('stays fast on long tokens', () => {
