@@ -245,7 +245,7 @@ describe('forwardingVerdicts', () => {
     ...overrides,
   })
 
-  it('returns nothing when no forwarder is registered, as on main', () => {
+  it('returns nothing when no registered forwarder identifies the message', () => {
     expect(forwardingVerdicts({ headers })).toEqual([])
   })
 
