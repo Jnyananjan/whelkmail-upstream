@@ -134,12 +134,15 @@ export function forwardingVerdicts(
     const { detail, report } = failureReport({
       headers,
       hop,
-      forwarder: forwarder.id,
-      check: failed.failed,
       detail: failed.detail ?? null,
       keepIp: (ip) => forwarders.some((item) => item.ranges?.some((range) => inRange(ip, range))),
     })
-    verdicts.push({ forwarder: forwarder.id, scope, record: null, failure: { check: failed.failed, detail, report } })
+    verdicts.push({
+      forwarder: forwarder.id,
+      scope,
+      record: null,
+      failure: { check: failed.failed, detail, receiver: hop?.receiver ?? null, report },
+    })
   }
   return verdicts
 }

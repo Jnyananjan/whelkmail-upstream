@@ -116,6 +116,8 @@ class Masker {
       // Signature values: long, and of no use in a report.
       .replace(/(^|[\s;])(bh?)=[^;]*/g, '$1$2=…')
       .replace(/\bheader\.b=(?:"[^"]*"|[^\s;]+)/gi, 'header.b=…')
+      // Delivery ids: they pin down the exact message and say nothing about the checks.
+      .replace(/\bid\s+[^\s;()]+/g, 'id …')
     // Longest first, so a domain inside another is handled with it.
     for (const [domain, placeholder] of [...this.domains].sort(([a], [b]) => b.length - a.length)) {
       masked = masked.replace(new RegExp(`(?<![A-Za-z0-9-])${escape(domain)}(?![A-Za-z0-9-])`, 'gi'), placeholder)
@@ -166,19 +168,18 @@ export interface FailureReport {
   report: string
 }
 
-/** The masked report for a failed check, and its masked detail. */
+/**
+ * The masked report for a failed check: the headers the checks read, one per
+ * line, and the failed check's masked detail.
+ */
 export function failureReport({
   headers,
   hop,
-  forwarder,
-  check,
   detail,
   keepIp,
 }: {
   headers: Header[]
   hop: ReceivingHop | null
-  forwarder: string
-  check: string
   detail: string | null
   keepIp: (ip: string) => boolean
 }): FailureReport {
@@ -187,11 +188,8 @@ export function failureReport({
   )
   const masker = new Masker(keepIp)
   masker.learn([...lines, detail ?? ''])
-  const maskedDetail = detail === null ? null : masker.mask(detail)
-  const summary = [
-    `Forwarder: ${forwarder}`,
-    `Receiving server: ${hop?.receiver ?? 'not recognised'}`,
-    `Failed check: ${check}${maskedDetail ? ` (${maskedDetail})` : ''}`,
-  ]
-  return { detail: maskedDetail, report: [...summary, '', ...lines.map((line) => masker.mask(line))].join('\n') }
+  return {
+    detail: detail === null ? null : masker.mask(detail),
+    report: lines.map((line) => masker.mask(line)).join('\n'),
+  }
 }

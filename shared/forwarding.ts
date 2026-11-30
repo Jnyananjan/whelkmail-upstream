@@ -14,9 +14,12 @@ export interface ForwarderFailure {
   check: string
   /** What the check found instead, masked, when there's something useful to show. */
   detail: string | null
+  /** Id of the receiver that recognised the receiving server's hop, or null. */
+  receiver: string | null
   /**
-   * The headers the checks read, with addresses, the user's domains and other
-   * IP addresses masked and signatures cut, ready to be copied into a report.
+   * The headers the checks read, one per line, with addresses, the user's
+   * domains, other IP addresses and delivery ids masked and signatures cut,
+   * ready to be copied into a report.
    */
   report: string
 }

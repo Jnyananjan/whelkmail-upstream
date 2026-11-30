@@ -1,38 +1,62 @@
 import { useState } from 'react'
 import { ChevronDown, Copy, ExternalLink, ShieldAlert } from 'lucide-react'
-import type { ForwarderVerdict } from '../../shared/forwarding'
+import type { ForwarderFailure, ForwarderVerdict } from '../../shared/forwarding'
 import { UPSTREAM_REPO } from '../../shared/update-links'
 import { useI18n } from '../i18n'
 
-/** Display names of the forwarders WhelkMail checks. */
-const FORWARDER_NAMES: Record<string, string> = {
+/** Display names of the forwarders and receiving servers WhelkMail checks. */
+const NAMES: Record<string, string> = {
   cloudflare: 'Cloudflare Email Routing',
+  gmail: 'Gmail',
 }
 
 // GitHub rejects longer new-issue links; the report is pasted by hand instead.
 const MAX_ISSUE_URL = 8000
 
-const forwarderName = (id: string): string => FORWARDER_NAMES[id] ?? id
+const nameOf = (id: string): string => NAMES[id] ?? id
+
+/** The check that failed and what it found, as plain text. */
+function checkText(failure: ForwarderFailure): string {
+  return `${failure.check}${failure.detail ? ` (${failure.detail})` : ''}`
+}
+
+/** The report as copied: a summary, then the masked headers. */
+function copiedReport(verdict: ForwarderVerdict): string {
+  const failure = verdict.failure!
+  return [
+    `Forwarder: ${nameOf(verdict.forwarder)}`,
+    `Receiving server: ${failure.receiver ? nameOf(failure.receiver) : 'not recognised'}`,
+    `Failed check: ${checkText(failure)}`,
+    '',
+    failure.report,
+  ].join('\n')
+}
 
 /** The prefilled new-issue link for a failed check. The issue is written in English for the maintainers. */
 function issueUrl(verdict: ForwarderVerdict, version: string): string {
   const failure = verdict.failure!
-  const name = forwarderName(verdict.forwarder)
-  const title = `Forwarding check failed: ${name} (${failure.check})`
+  const name = nameOf(verdict.forwarder)
+  const cell = (text: string) => text.replace(/\|/g, '\\|')
+  const check = `\`${failure.check}\`${failure.detail ? ` (${cell(failure.detail)})` : ''}`
   const intro = [
     `WhelkMail couldn't verify a message forwarded by ${name}, so it didn't reply from the forwarding address.`,
     '',
-    `- WhelkMail version: ${version}`,
-    `- Failed check: \`${failure.check}\`${failure.detail ? ` (${failure.detail})` : ''}`,
+    '| Forwarder | Receiving server | Failed check |',
+    '|---|---|---|',
+    `| ${name} | ${failure.receiver ? nameOf(failure.receiver) : 'not recognised'} | ${check} |`,
+    '',
+    `WhelkMail version: ${version}`,
     '',
   ]
-  const withReport = [...intro, 'Report (addresses and domains masked):', '', '```text', failure.report, '```'].join('\n')
+  const title = `Forwarding check failed: ${name} (${failure.check})`
   const url = (body: string) =>
     `https://github.com/${UPSTREAM_REPO}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`
-  const full = url(withReport)
+  const full = url(
+    [...intro, 'Headers the checks read (addresses, domains and delivery ids masked):', '', '```text', failure.report, '```'].join('\n'),
+  )
   return full.length <= MAX_ISSUE_URL
     ? full
-    : url([...intro, 'Report: copy it from WhelkMail (**Copy report**) and paste it here.'].join('\n'))
+    : url([...intro, 'Headers: copy them from WhelkMail (**Copy report**) and paste them here.'].join('\n'))
 }
 
 /**
@@ -51,7 +75,7 @@ export function ForwardingNotice({ verdicts }: { verdicts: ForwarderVerdict[] })
 
   async function copy(verdict: ForwarderVerdict) {
     try {
-      await navigator.clipboard.writeText(verdict.failure!.report)
+      await navigator.clipboard.writeText(copiedReport(verdict))
       setCopied(verdict.forwarder)
     } catch {
       setCopied(null)
@@ -70,11 +94,11 @@ export function ForwardingNotice({ verdicts }: { verdicts: ForwarderVerdict[] })
         {failed.map((verdict) => {
           const failure = verdict.failure!
           const key = `forwarding.check.${failure.check}`
-          const explanation = t(key, { forwarder: forwarderName(verdict.forwarder) })
+          const explanation = t(key, { forwarder: nameOf(verdict.forwarder) })
           return (
             <div key={verdict.forwarder} className="space-y-2">
               <p>
-                <span className="font-medium">{forwarderName(verdict.forwarder)}:</span>{' '}
+                <span className="font-medium">{nameOf(verdict.forwarder)}:</span>{' '}
                 {explanation === key ? t('forwarding.check.unknown') : explanation}
                 {failure.detail ? (
                   <>

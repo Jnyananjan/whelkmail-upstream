@@ -211,16 +211,16 @@ describe('failure report', () => {
   }
 
   it("masks the user's addresses and domains, and keeps what the checks read", async () => {
-    const { report } = await failure({}, [])
+    const { check, receiver, report } = await failure({}, [])
+    expect(check).toBe('receiver')
+    expect(receiver).toBeNull()
     expect(report).not.toMatch(/mydomain|proxmox|ndrdrop|me@/)
-    expect(report).toContain('Receiving server: not recognised')
-    expect(report).toContain('Failed check: receiver')
     expect(report).toContain('[104.30.8.10]')
     expect(report).toContain('by cloudflare-email.net (cloudflare)')
     expect(report).toContain('header.s=cf2024-1')
     expect(report).toContain('header.i=@cloudflare-email.net')
     // The same address and domain are masked the same way everywhere.
-    const alias = report.match(/by cloudflare-email\.net \(cloudflare\) id \S+ for <(user\d+@domain\d+\.example)>/)?.[1]
+    const alias = report.match(/by cloudflare-email\.net \(cloudflare\) id … for <(user\d+@domain\d+\.example)>/)?.[1]
     expect(alias).toBeDefined()
     expect(report).toMatch(new RegExp(`^X-Forwarded-For: ${alias!.replace(/\./g, '\\.')} user\\d+@domain\\d+\\.example$`, 'm'))
     expect(report).toContain(`smtp.mailfrom=cfbounces+user`)
@@ -232,6 +232,13 @@ describe('failure report', () => {
     expect(report).toContain('header.b=…')
     expect(report).not.toMatch(/V4b6JBbZ|bjyJ2Rd8/)
     expect(report).not.toMatch(/^(From|To|Subject|Delivered-To):/m)
+  })
+
+  it('masks delivery ids', async () => {
+    const { receiver, report } = await failure({ hop: 'Received: from x.example (x.example. [198.51.100.7]) by mx.google.com with ESMTPS id ffacd0b85a97d-4a65 for <me@gmail.example>; date' })
+    expect(receiver).toBe('gmail')
+    expect(report).not.toMatch(/ffacd0b85a97d|hvutSykKNXV6/)
+    expect(report).toContain('with ESMTPS id … for <')
   })
 
   it("masks IP addresses outside Cloudflare's ranges", async () => {
@@ -250,7 +257,6 @@ describe('failure report', () => {
     })
     expect(check).toBe('routing-received')
     expect(detail).toMatch(/^by mx\.domain\d+\.example$/)
-    expect(report).toContain(`Failed check: routing-received (${detail})`)
     expect(report).toContain(`${detail!.slice(3)} with ESMTPS`)
   })
 

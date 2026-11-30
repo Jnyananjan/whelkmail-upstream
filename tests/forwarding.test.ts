@@ -262,7 +262,7 @@ describe('forwardingVerdicts', () => {
   it("fails closed when no receiver recognises the hop, without validating", () => {
     const validate = vi.fn(() => ({ alias: 'shop@mydomain.example', domain: 'mydomain.example' }))
     expect(forwardingVerdicts({ headers }, [blind], [forwarder({ validate })])).toEqual([
-      { forwarder: 'test-forwarder', scope: null, record: null, failure: expect.objectContaining({ check: 'receiver', detail: null }) },
+      { forwarder: 'test-forwarder', scope: null, record: null, failure: expect.objectContaining({ check: 'receiver', detail: null, receiver: null }) },
     ])
     expect(validate).not.toHaveBeenCalled()
   })
@@ -330,7 +330,7 @@ describe('failedForwards', () => {
     forwarder: 'test-forwarder',
     scope: null,
     record: null,
-    failure: { check: 'hop', detail: null, report: '' },
+    failure: { check: 'hop', detail: null, receiver: 'test-receiver', report: '' },
   }
 
   it('reports a failed verdict that dropped a forwarding address', () => {
