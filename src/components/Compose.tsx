@@ -568,12 +568,7 @@ export function Compose({
               </span>
             )}
             {!initialDraft && seed?.forwardingUnverified ? (
-              <span
-                role="img"
-                title={t('compose.forwardingUnverified')}
-                aria-label={t('compose.forwardingUnverified')}
-                className="shrink-0 text-amber-600"
-              >
+              <span aria-hidden="true" className="shrink-0 text-amber-600">
                 <TriangleAlert size={14} />
               </span>
             ) : null}
