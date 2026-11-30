@@ -72,6 +72,35 @@ describe('failureReport masking', () => {
     expect(text).toContain('[IPv6:2405:8100:c000::1]')
   })
 
+  it("cuts DKIM's copied headers and spaced signature values", () => {
+    const { report: text } = report([
+      'DKIM-Signature: v=1; a=rsa-sha256; d=gmail.com; s=s1; z=From:Alice=20Smith=20<alice@private.example>|To:bob@gmail.com; bh = YWJj; b = ZGVm',
+      'Authentication-Results: mx.google.com; dkim=pass header.i=@gmail.com header.b = "WVdKag"',
+    ])
+    expect(text).not.toMatch(/Alice|alice|bob|YWJj|ZGVm|WVdKag/)
+    expect(text).toContain('z=…;')
+    expect(text).toContain('header.b=…')
+  })
+
+  it('masks a quoted local part right after an authentication property', () => {
+    const { report: text } = report(['Authentication-Results: mx.google.com; spf=pass smtp.mailfrom="Alice Smith"@private.example; dkim=pass header.i="Bob"@private.example'])
+    expect(text).not.toMatch(/Alice|Bob|private/)
+    expect(text).toMatch(/smtp\.mailfrom=user\d+@domain\d+\.example; dkim=pass header\.i=user\d+@domain\d+\.example/)
+  })
+
+  it('masks internationalised local parts and addresses on domain literals', () => {
+    const { report: text } = report(['X-Forwarded-For: 用户@gmail.com alice@[192.0.2.1] josé@exämple.de'])
+    expect(text).not.toMatch(/用户|alice|192\.0\.2\.1|josé|exämple/)
+    expect(text).toMatch(/^X-Forwarded-For: user\d+@gmail\.com user\d+@\[ipv4\] user\d+@domain\d+\.example$/m)
+  })
+
+  it('masks a whole IPv6 address with a dotted IPv4 tail', () => {
+    const { report: text } = report(['Received: from a.example ([2001:db8:abcd:1234::192.0.2.1]) by mx.google.com with SMTP id 1; date', 'Received: from b.example ([IPv6:2001:db8:abcd:1234::192.0.2.1]) by mx.google.com with SMTP id 2; date'])
+    expect(text).not.toMatch(/2001|abcd|192\.0\.2|\.2\.1/)
+    expect(text).toContain('([ipv6])')
+    expect(text).toContain('([IPv6:ipv6])')
+  })
+
   it('stays fast on long tokens', () => {
     const long = `${'a1-'.repeat(4000)}x`
     const started = Date.now()

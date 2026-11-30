@@ -51,13 +51,14 @@ const PROVIDER_DOMAINS = [
 
 /**
  * `text` without signature values, which are long and of no use in a report,
- * or delivery ids, which pin down the exact message and say nothing about the
+ * DKIM's copied headers, or delivery ids, which pin down the exact message and say nothing about the
  * checks.
  */
 const cutValues = (text: string): string =>
   text
-    .replace(/(^|[\s;])(bh?)=[^;]*/g, '$1$2=…')
-    .replace(/\bheader\.b=(?:"[^"]*"|[^\s;]+)/gi, 'header.b=…')
+    // DKIM `z=` copies headers such as From and To, which the report leaves out.
+    .replace(/(^|[\s;])(bh|b|z)\s*=[^;]*/g, '$1$2=…')
+    .replace(/\bheader\.b\s*=\s*(?:"[^"]*"|[^\s;]+)/gi, 'header.b=…')
     .replace(/\bid\s+[^\s;()]+/g, 'id …')
 
 /** Local parts that say nothing about the user. */
@@ -81,21 +82,33 @@ function registeredDomain(domain: string): string {
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-// An address: a quoted local part (escapes included) or the characters an
-// unquoted one may hold, starting where the local part does, so long tokens
-// stay linear. An authentication property in front of it
-// (`smtp.mailfrom=`, `header.i=`) is split off before masking.
-const ADDRESS = /(?<![A-Za-z0-9._%+=!#$&'*/?^`{|}~-])("(?:[^"\\]|\\.)*"|[A-Za-z0-9._%+=!#$&'*/?^`{|}~-]*)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g
-const PROPERTY_KEY = /^(?:smtp|header|body|policy)\.[a-z0-9_-]+=/i
+// Characters an unquoted local part may hold, internationalised ones included.
+const LOCAL_CHAR = "[\\p{L}\\p{N}\\p{M}._%+=!#$&'*/?^`{|}~-]"
+// An address: an optional authentication property (`smtp.mailfrom=`,
+// `header.i=`), split off before masking, then a quoted local part (escapes
+// included) or an unquoted one, starting where the local part does so long
+// tokens stay linear; then a domain, internationalised or a literal.
+const ADDRESS = new RegExp(
+  `(?<!${LOCAL_CHAR})((?:(?:smtp|header|body|policy)\\.[a-z0-9_-]+\\s*=\\s*)?"(?:[^"\\\\]|\\\\.)*"|${LOCAL_CHAR}*)@([\\p{L}\\p{N}-]+(?:\\.[\\p{L}\\p{N}-]+)+|\\[[^\\]]*\\])`,
+  'giu',
+)
+const PROPERTY_KEY = /^(?:smtp|header|body|policy)\.[a-z0-9_-]+\s*=\s*/i
+// Whatever is left before an `@` once addresses are masked: anything other
+// than a placeholder is masked too, in case an address took a form not read above.
+const LEFT_BEFORE_AT = /(?<![^\s<>"(),;:=@[\]])([^\s<>"(),;:=@[\]]+)@/gu
+const MASKED_LOCAL = /^(?:(?:srs[01]=|cfbounces\+)?user\d+|postmaster|mailer-daemon)$/i
 // Domains named on their own: DKIM `d=`, and properties of results, quoted or
 // not, with or without spaces around `=`.
 const DOMAIN_PROPERTY = /\b(?:d|header\.d|header\.from|spfdomain|dkdomain|fromdomain)\s*=\s*"?([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/gi
 // Host names anywhere else: `Received` hosts, authserv-ids, details. Not a
 // property key (`header.i=`), and the last label must be letters.
 const HOST_NAME = /(?<![\w.@-])((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,63})(?![\w-]|\.[\w-]|\s*=)/g
-const IPV4 = /(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])/g
-const IPV6 = /(?<![\w:.])(?:[0-9a-f]{0,4}:){2,7}(?:[0-9a-f]{1,4}|\d{1,3}(?:\.\d{1,3}){3})?(?![\w:])/gi
-const IPV6_LITERAL = /\bIPv6:((?:[0-9a-f]{0,4}:){2,7}(?:[0-9a-f]{1,4}|\d{1,3}(?:\.\d{1,3}){3})?)(?![\w:])/gi
+// IPv6 first, with a dotted IPv4 tail tried before a last hex group, so the
+// whole address is matched and not only its tail.
+const IPV6_BODY = '(?:[0-9a-f]{0,4}:){2,7}(?:\\d{1,3}(?:\\.\\d{1,3}){3}|[0-9a-f]{1,4})?'
+const IPV6_LITERAL = new RegExp(`\\bIPv6:(${IPV6_BODY})(?![\\w:.])`, 'gi')
+const IPV6 = new RegExp(`(?<![\\w:.])${IPV6_BODY}(?![\\w:.])`, 'gi')
+const IPV4 = /(?<![\w.:])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])/g
 
 class Masker {
   private readonly domains = new Map<string, string>()
@@ -110,7 +123,9 @@ class Masker {
   learn(texts: string[]): void {
     for (const text of texts) {
       for (const [, , domain] of text.matchAll(ADDRESS)) {
-        this.learnDomain(domain)
+        if (!domain.startsWith('[')) {
+          this.learnDomain(domain)
+        }
       }
       for (const [, domain] of text.matchAll(DOMAIN_PROPERTY)) {
         this.learnDomain(domain)
@@ -136,7 +151,7 @@ class Masker {
     let masked = text
     // Longest first, so a domain inside another is handled with it.
     for (const [domain, placeholder] of [...this.domains].sort(([a], [b]) => b.length - a.length)) {
-      masked = masked.replace(new RegExp(`(?<![A-Za-z0-9-])${escape(domain)}(?![A-Za-z0-9-])`, 'gi'), placeholder)
+      masked = masked.replace(new RegExp(`(?<![\\p{L}\\p{N}-])${escape(domain)}(?![\\p{L}\\p{N}-])`, 'giu'), placeholder)
     }
     masked = masked.replace(ADDRESS, (_match, local: string, domain: string) => {
       const key = local.match(PROPERTY_KEY)?.[0] ?? ''
@@ -144,8 +159,9 @@ class Masker {
     })
     return masked
       .replace(IPV6_LITERAL, (literal, ip: string) => (!isIpAddress(ip) || this.keepIp(ip) ? literal : 'IPv6:ipv6'))
-      .replace(IPV4, (ip) => (!isIpAddress(ip) || this.keepIp(ip) ? ip : 'ipv4'))
       .replace(IPV6, (ip) => (!isIpAddress(ip) || this.keepIp(ip) ? ip : 'ipv6'))
+      .replace(IPV4, (ip) => (!isIpAddress(ip) || this.keepIp(ip) ? ip : 'ipv4'))
+      .replace(LEFT_BEFORE_AT, (match, local: string) => (MASKED_LOCAL.test(local) ? match : 'user@'))
   }
 
   private maskLocal(local: string): string {
