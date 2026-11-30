@@ -20,7 +20,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { describeRequirement, requirementsFromSql } from './migration-requirements.mjs'
+import { describeRequirement, removedLater, requirementsFromSql } from './migration-requirements.mjs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -123,7 +123,14 @@ function requirementsOf(file) {
  */
 function missingRequirements(file) {
   const missing = []
+  // Objects a later migration drops again are rightly absent (009 -> 011).
+  const later = allMigrations
+    .filter((other) => other > file)
+    .map((other) => readFileSync(join(root, 'db', 'migrations', other), 'utf8'))
   for (const item of requirementsOf(file)) {
+    if (removedLater(item, later)) {
+      continue
+    }
     const statement =
       item.kind === 'table'
         ? `SELECT name FROM sqlite_master WHERE type = 'table' AND name = '${item.name}'`
@@ -155,10 +162,12 @@ function missingRequirements(file) {
   return { missing, error: '' }
 }
 
-const migrations = readdirSync(join(root, 'db', 'migrations'))
+const allMigrations = readdirSync(join(root, 'db', 'migrations'))
   .filter((file) => file.endsWith('.sql'))
   .sort()
-  .filter((file) => (only ? file.slice(0, 3) === only : file.slice(0, 3) >= from))
+const migrations = allMigrations.filter((file) =>
+  only ? file.slice(0, 3) === only : file.slice(0, 3) >= from,
+)
 
 if (only && migrations.length === 0) {
   console.error(`[db] no migration file starting with ${only}.`)

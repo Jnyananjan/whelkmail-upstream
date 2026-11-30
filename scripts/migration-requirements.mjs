@@ -17,7 +17,7 @@ export function requirementsFromSql(text) {
 
   // One pass so the requirements keep the order of the file.
   const pattern =
-    /ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+(\w+)|CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)|CREATE\s+(UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)/gi
+    /ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+(\w+)|CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)|CREATE\s+(UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)\s+ON\s+(\w+)/gi
 
   const items = []
   for (const match of sql.matchAll(pattern)) {
@@ -28,16 +28,42 @@ export function requirementsFromSql(text) {
     } else {
       // Unicity is part of the guarantee: a plain index with the same name is
       // not the same object.
-      items.push({ kind: 'index', name: match[5], unique: Boolean(match[4]) })
+      // The table matters too: dropping it takes the index with it.
+      items.push({ kind: 'index', name: match[5], unique: Boolean(match[4]), table: match[6] })
     }
   }
   return items
 }
 
+/**
+ * Whether a later migration removes the object again, given the text of every
+ * migration after the one that creates it.
+ *
+ * Migration 009 creates `forward_rules`, and 011 drops it when forwarding moved
+ * into filters (and drops and recreates `forward_log`, taking 009's indexes on
+ * it). Such an object is rightly absent from a current schema, so
+ * `--mark-applied` must not count it as missing. The same rule lives in
+ * `server/adapters/db/migrate.ts` for SQLite.
+ */
+export function removedLater(item, laterTexts) {
+  const dropped = new RegExp(`DROP\\s+(?:TABLE|INDEX|VIEW)\\s+(?:IF\\s+EXISTS\\s+)?${item.name}\\b`, 'i')
+  const tableDropped =
+    item.kind === 'index' && item.table
+      ? new RegExp(`DROP\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?${item.table}\\b`, 'i')
+      : null
+  const columnDropped =
+    item.kind === 'column'
+      ? new RegExp(`ALTER\\s+TABLE\\s+${item.table}\\s+DROP\\s+COLUMN\\s+${item.name}\\b`, 'i')
+      : null
+  return laterTexts.some(
+    (text) => dropped.test(text) || Boolean(tableDropped?.test(text)) || Boolean(columnDropped?.test(text)),
+  )
+}
+
 /** Human readable form used in the error message. */
 export function describeRequirement(item) {
   const kind = item.kind === 'index' ? 'index' : item.kind === 'table' ? 'table' : 'column'
-  const prefix = item.table ? `${item.table}.` : ''
+  const prefix = item.kind === 'column' && item.table ? `${item.table}.` : ''
   const suffix = item.unique ? ' (unique)' : ''
   return `${kind} ${prefix}${item.name}${suffix}`
 }
