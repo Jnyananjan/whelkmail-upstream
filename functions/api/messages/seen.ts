@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Folder } from '../../../shared/types'
+import { isFolderKey } from '../../../shared/folders'
 import { getAccountRow, type AccountRow } from '../../_lib/db'
 import type { Env } from '../../_lib/env'
 import { fail, json, readJson } from '../../_lib/http'
@@ -15,7 +16,7 @@ const seenSchema = z.union([
   }),
   z.object({
     accountId: z.string().min(1),
-    folder: z.enum(['inbox', 'sent', 'draft', 'spam']),
+    folder: z.string().refine(isFolderKey, 'Invalid folder'),
     seen: z.boolean(),
   }),
 ])

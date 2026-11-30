@@ -11,6 +11,7 @@ import type {
   DraftPayload,
   FilterInput,
   Folder,
+  FolderInfo,
   HealthStatus,
   Label,
   MailThread,
@@ -74,11 +75,17 @@ function parseSettingsTab(value: string | undefined): SettingsTab {
   return SETTINGS_TABS.find((tab) => tab === value) ?? 'accounts'
 }
 
-const FOLDER_PATHS: Record<Folder, string> = {
+const FOLDER_PATHS: Record<string, string> = {
   inbox: 'inbox',
   sent: 'sent',
   draft: 'drafts',
   spam: 'spam',
+}
+
+/** Standard aliases keep their readable path; custom keys use `/folder/<key>`. */
+function folderBase(folder: Folder): string {
+  const standard = FOLDER_PATHS[folder]
+  return standard ? `/${standard}` : `/folder/${encodeURIComponent(folder)}`
 }
 
 const PATH_FOLDERS: Record<string, Folder> = {
@@ -123,6 +130,16 @@ function parseRoute(): MailRoute {
       settingsTab: 'accounts',
     }
   }
+  if (head === 'folder' && segments[1]) {
+    return {
+      view: 'mail',
+      folder: decodeURIComponent(segments[1]),
+      labelId: null,
+      messageId: segments[2] ? decodeURIComponent(segments[2]) : null,
+      accountId,
+      settingsTab: 'accounts',
+    }
+  }
   return {
     view: 'mail',
     folder: PATH_FOLDERS[head] ?? 'inbox',
@@ -151,7 +168,7 @@ function routeUrl(route: MailRoute): string {
       ? `${base}/${encodeURIComponent(route.messageId)}${suffix}`
       : `${base}${suffix}`
   }
-  const base = `/${FOLDER_PATHS[route.folder]}`
+  const base = folderBase(route.folder)
   return route.messageId ? `${base}/${encodeURIComponent(route.messageId)}${suffix}` : `${base}${suffix}`
 }
 
@@ -168,6 +185,7 @@ export default function App() {
   const [labels, setLabels] = useState<Label[]>([])
   const [contacts, setContacts] = useState<Contact[]>([])
   const [filters, setFilters] = useState<MailFilter[]>([])
+  const [folders, setFolders] = useState<FolderInfo[]>([])
   const [defaultSignature, setDefaultSignature] = useState('')
   const [defaultSignatureHtml, setDefaultSignatureHtml] = useState('')
   const [signatureMode, setSignatureMode] = useState<SignatureMode>('shared')
@@ -256,6 +274,7 @@ export default function App() {
   const syncChainsRef = useRef<Set<string>>(new Set())
   const [syncingMessages, setSyncingMessages] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [foldersRefreshKey, setFoldersRefreshKey] = useState(0)
   const syncSignatureRef = useRef('')
   const composeHistoryRef = useRef(false)
   const [onboardingBusy, setOnboardingBusy] = useState(false)
@@ -273,6 +292,29 @@ export default function App() {
   const canMarkDetailSeen = Boolean(
     detail && detail.folder !== 'draft' && detailAccount?.kind === 'imap',
   )
+
+  useEffect(() => {
+    if (auth !== 'ok' || !selectedAccount || selectedAccount.kind !== 'imap') {
+      setFolders([])
+      return
+    }
+    let cancelled = false
+    api
+      .folders(selectedAccount.id)
+      .then((response) => {
+        if (!cancelled) {
+          setFolders(response.folders)
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFolders([])
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [auth, selectedAccount, foldersRefreshKey])
 
   const load = useCallback(async () => {
     setAuth('loading')
@@ -1180,7 +1222,7 @@ export default function App() {
   async function runMessageAction(
     ids: string[],
     action: 'delete' | 'spam' | 'move',
-    target?: 'inbox' | 'spam' | 'trash',
+    target?: string,
   ): Promise<void> {
     if (ids.length === 0 || actionBusy) {
       return
@@ -1383,6 +1425,20 @@ export default function App() {
     } catch (error) {
       setNotice(errorText(error, tRef.current))
       return null
+    }
+  }
+
+  async function createFolder(name: string): Promise<boolean> {
+    if (!selectedAccount || selectedAccount.kind !== 'imap') {
+      return false
+    }
+    try {
+      await api.createFolder(selectedAccount.id, name)
+      setFoldersRefreshKey((key) => key + 1)
+      return true
+    } catch (error) {
+      setNotice(errorText(error, tRef.current))
+      return false
     }
   }
 
@@ -1825,11 +1881,13 @@ export default function App() {
         folder={folder}
         labels={labels}
         selectedLabelId={selectedLabelId}
+        folders={folders}
         mobileOpen={mobileSidebarOpen}
         onCompose={() => openCompose(null)}
         onFolder={openFolder}
         onSelectLabel={selectLabel}
         onCreateLabel={createLabel}
+        onCreateFolder={createFolder}
         onUpdateLabel={updateLabel}
         onDeleteLabel={(id) => void deleteLabel(id)}
         onSettings={() => setView('settings')}
@@ -1847,12 +1905,15 @@ export default function App() {
           selectedAccountId={selectedAccountId}
           query={query}
           scope={searchScope}
+          folders={folders}
           searching={searchLoading}
           onScopeChange={setSearchScope}
           onSelectAccount={(id) => {
             setListLoaded(false)
             setMessages([])
             setSelectedAccountId(id)
+            setFolder('inbox')
+            setSearchScope('all')
             setRefreshKey((key) => key + 1)
             setSelectedLabelId(null)
             setSelectedMessageId(null)
@@ -2029,6 +2090,7 @@ export default function App() {
                   loading={!listLoaded}
                   syncing={syncingMessages}
                   folder={folder}
+                  folders={folders}
                   labelName={selectedLabel?.name ?? null}
                   titleOverride={query.trim() ? t('search.resultsTitle', { query: query.trim() }) : null}
                   showFolder={Boolean(query.trim())}
@@ -2168,6 +2230,7 @@ export default function App() {
                 loading={!listLoaded}
                 syncing={syncingMessages}
                 folder={folder}
+                folders={folders}
                 labelName={selectedLabel?.name ?? null}
                 titleOverride={query.trim() ? t('search.resultsTitle', { query: query.trim() }) : null}
                 showFolder={Boolean(query.trim())}

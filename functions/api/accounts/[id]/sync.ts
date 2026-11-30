@@ -1,4 +1,5 @@
 import type { Folder } from '../../../../shared/types'
+import { isFolderKey } from '../../../../shared/folders'
 import { getAccountRow } from '../../../_lib/db'
 import type { Env } from '../../../_lib/env'
 import { fail, json, readJson } from '../../../_lib/http'
@@ -14,13 +15,7 @@ interface SyncBody {
 }
 
 function toFolder(value: string | undefined): Folder {
-  return value === 'sent'
-    ? 'sent'
-    : value === 'draft'
-      ? 'draft'
-      : value === 'spam'
-        ? 'spam'
-        : 'inbox'
+  return isFolderKey(value) ? value : 'inbox'
 }
 
 export const onRequestGet: PagesFunction<Env> = async (context) => {

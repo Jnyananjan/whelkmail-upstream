@@ -1,4 +1,5 @@
 import type { Folder } from '../../../shared/types'
+import { isFolderKey } from '../../../shared/folders'
 import { parseImapPointer } from '../../../shared/relay-copy'
 import { toBase64Url } from '../crypto'
 
@@ -32,7 +33,7 @@ export function parseImapMessageId(
   } catch {
     return null
   }
-  if (folder !== 'inbox' && folder !== 'sent' && folder !== 'draft' && folder !== 'spam') {
+  if (!isFolderKey(folder)) {
     return null
   }
   return { accountId, folder, uid }

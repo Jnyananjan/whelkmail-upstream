@@ -1,4 +1,5 @@
 import type { ForwarderVerdict } from './forwarding'
+import type { SpecialFolder } from './folders'
 
 export type AccountKind = 'imap' | 'relay'
 /**
@@ -10,7 +11,11 @@ export type StorageDriver = 'provider' | 'drive' | 'r2' | 'imap'
 export type AuthType = 'password' | 'oauth2'
 export type MailSecurity = 'tls' | 'starttls'
 export type ImapArchiveDriver = 'r2' | 'drive'
-export type Folder = 'inbox' | 'sent' | 'draft' | 'spam'
+/**
+ * A standard alias (`inbox`, `sent`, `draft`, `spam`) or a custom folder key
+ * (`c:` + encoded IMAP name). See `shared/folders.ts`.
+ */
+export type Folder = string
 export type MessageStatus = 'sent' | 'failed' | 'unknown' | 'draft'
 export type LabelColor = 'blue' | 'emerald' | 'amber' | 'violet' | 'rose' | 'cyan' | 'lime'
 
@@ -72,6 +77,16 @@ export interface MailboxSyncState {
   total: number
   synced: number
   lastSyncedAt: string | null
+}
+
+/** One mailbox on the provider, as returned by `GET /api/folders`. */
+export interface FolderInfo {
+  key: Folder
+  /** The provider's mailbox name, shown to the user for custom folders. */
+  name: string
+  flags: string[]
+  special: SpecialFolder | null
+  selectable: boolean
 }
 
 export interface SyncResult {
@@ -347,7 +362,7 @@ export interface StorageOptions {
   r2: boolean
 }
 
-export type SearchScope = 'all' | 'inbox' | 'sent' | 'draft' | 'spam'
+export type SearchScope = 'all' | Folder
 
 export interface MessageSearchResult {
   messages: MessageSummary[]

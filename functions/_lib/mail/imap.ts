@@ -1,4 +1,5 @@
-import type { Folder } from '../../../shared/types'
+import type { Folder, FolderInfo } from '../../../shared/types'
+import { customFolderKey, customFolderName, SPECIAL_FOLDERS, type SpecialFolder } from '../../../shared/folders'
 import type { AccountRow } from '../db'
 import type { Env } from '../env'
 import { ImapConnection, type ImapConfig, type ImapHeader, type ImapSecurity } from '../imap/client'
@@ -271,7 +272,100 @@ async function targetFolder(
   if (folder === 'spam') {
     return resolveSpamFolder(connection, account, env)
   }
-  return resolveDraftsFolder(connection, account, env)
+  if (folder === 'draft') {
+    return resolveDraftsFolder(connection, account, env)
+  }
+  return customFolderName(folder) ?? folder
+}
+
+function specialAliasOf(
+  name: string,
+  flags: string[],
+  account: AccountRow,
+): SpecialFolder | null {
+  const lowerFlags = flags.map((flag) => flag.toLowerCase())
+  const has = (flag: string) => lowerFlags.includes(flag)
+  if (has('\\inbox') || name.toUpperCase() === 'INBOX') {
+    return 'inbox'
+  }
+  if (has('\\sent')) {
+    return 'sent'
+  }
+  if (has('\\drafts')) {
+    return 'draft'
+  }
+  if (has('\\junk') || has('\\spam')) {
+    return 'spam'
+  }
+  if (account.sent_folder && name === account.sent_folder) {
+    return 'sent'
+  }
+  if (account.drafts_folder && name === account.drafts_folder) {
+    return 'draft'
+  }
+  if (account.spam_folder && name === account.spam_folder) {
+    return 'spam'
+  }
+  // Providers without SPECIAL-USE still use these conventional names.
+  const base = (name.split('/').pop() ?? name).trim().toLowerCase()
+  if (base === 'sent' || base === 'sent items' || base === 'sent mail' || base === 'sent messages') {
+    return 'sent'
+  }
+  if (base === 'draft' || base === 'drafts') {
+    return 'draft'
+  }
+  if (base === 'spam' || base === 'junk' || base === 'junk email' || base === 'bulk mail') {
+    return 'spam'
+  }
+  return null
+}
+
+const SPECIAL_ORDER = new Map(SPECIAL_FOLDERS.map((folder, index) => [folder, index]))
+
+function folderSortKey(folder: FolderInfo): [number, string] {
+  return [folder.special ? (SPECIAL_ORDER.get(folder.special) ?? 0) : SPECIAL_FOLDERS.length, folder.name.toLowerCase()]
+}
+
+/** Every selectable mailbox on the provider, with its alias when it has one. */
+export async function listMailFolders(env: Env, account: AccountRow): Promise<FolderInfo[]> {
+  return withImap(env, account, async (connection) => {
+    const folders = await connection.listFolders()
+    const seen = new Set<string>()
+    const result: FolderInfo[] = []
+    for (const folder of folders) {
+      const special = specialAliasOf(folder.name, folder.flags, account)
+      const key = special ?? customFolderKey(folder.name)
+      if (seen.has(key)) {
+        continue
+      }
+      seen.add(key)
+      result.push({
+        key,
+        name: folder.name,
+        flags: folder.flags,
+        special,
+        selectable: !folder.flags.some((flag) => flag.toLowerCase() === '\\noselect'),
+      })
+    }
+    if (!seen.has('inbox')) {
+      result.unshift({ key: 'inbox', name: 'INBOX', flags: [], special: 'inbox', selectable: true })
+    }
+    return result.sort((left, right) => {
+      const [leftGroup, leftName] = folderSortKey(left)
+      const [rightGroup, rightName] = folderSortKey(right)
+      return leftGroup === rightGroup ? leftName.localeCompare(rightName) : leftGroup - rightGroup
+    })
+  })
+}
+
+export async function createMailFolder(
+  env: Env,
+  account: AccountRow,
+  name: string,
+): Promise<void> {
+  await withImap(env, account, async (connection) => {
+    await connection.create(name)
+  })
 }
 
 export async function resolveFolderName(
@@ -360,7 +454,7 @@ export async function fetchMessage(
   return withImap(env, account, async (connection) => {
     const target = await targetFolder(env, connection, account, folder)
     await connection.select(target)
-    return connection.fetchFull(uid, markRead && (folder === 'inbox' || folder === 'spam'))
+    return connection.fetchFull(uid, markRead && folder !== 'draft')
   })
 }
 
@@ -492,7 +586,8 @@ export async function deleteDraft(
   })
 }
 
-export type MoveTarget = 'inbox' | 'spam' | 'trash'
+/** `inbox`, `spam`, `trash`, or a custom folder key (`c:` + encoded name). */
+export type MoveTarget = string
 
 export async function moveMessages(
   env: Env,
@@ -512,7 +607,9 @@ export async function moveMessages(
         ? 'INBOX'
         : target === 'spam'
           ? await resolveSpamFolder(connection, account, env)
-          : await resolveTrashFolder(connection)
+          : target === 'trash'
+            ? await resolveTrashFolder(connection)
+            : (customFolderName(target) ?? target)
     if (destination === source) {
       throw new Error('The destination folder is the same as the source folder')
     }
