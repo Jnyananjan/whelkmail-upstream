@@ -165,6 +165,15 @@ html.dark [class~="bg-white"] {
   background-color: #111827;
 }
 
+/* The composer's backdrop is white on phones, where the composer fills the
+ * screen, and a dim veil from sm up. The rule above outranks the sm: utility,
+ * which turned the veil into a solid surface hiding the message behind it. */
+@media (min-width: 40rem) {
+  html.dark .sm\:bg-black\/30 {
+    background-color: rgb(0 0 0 / 0.5);
+  }
+}
+
 html.dark .bg-white\/70 {
   background-color: rgb(17 24 39 / 0.7);
 }
