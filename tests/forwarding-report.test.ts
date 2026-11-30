@@ -1,6 +1,7 @@
 import type { Header } from 'postal-mime'
 import { describe, expect, it } from 'vitest'
 import { inRange } from '../functions/_lib/mail/forwarding/ip'
+import { parseAuthResults, parseReceived } from '../functions/_lib/mail/forwarding/headers'
 import { failureReport } from '../functions/_lib/mail/forwarding/report'
 
 const header = (line: string): Header => {
@@ -128,15 +129,20 @@ describe('failureReport masking', () => {
     expect(text).toMatch(/header\.s=cf2024-1.*header\.s=20260707.*header\.s=selector1/)
   })
 
-  it("keeps a rotated Cloudflare selector and any selector a provider signs with", () => {
+  it("keeps a rotated Cloudflare selector, and a provider's only when the receiving server verified it", () => {
     const { report: text } = report([
       'Authentication-Results: mx.google.com; dkim=fail header.i=@private.example header.s=cf2025-1; dkim=pass header.i=@cloudflare-email.net header.s=cf2025-1; dkim=pass header.d=protonmail.com header.s=protonmail3; dkim=pass header.i=@private.example header.s=homelab',
       'DKIM-Signature: v=1; a=rsa-sha256; s=custom-key; d=google.com; bh=x; b=y',
     ])
     expect(text).toContain('header.s=cf2025-1; dkim=pass header.i=@cloudflare-email.net header.s=cf2025-1')
-    expect(text).toContain('header.s=protonmail3')
-    expect(text).toContain('s=custom-key; d=google.com')
-    expect(text).not.toContain('homelab')
+    // Without a receiving hop nothing is verified, so claims alone keep nothing readable.
+    expect(text).not.toMatch(/protonmail3|custom-key|homelab/)
+  })
+
+  it('only treats the exact generic shapes as generic', () => {
+    const { report: text } = report(['Authentication-Results: mx.google.com; dkim=pass header.i=@a.example header.s=07700900123; dkim=pass header.i=@a.example header.s=selector9; dkim=pass header.i=@a.example header.s=20260707; dkim=pass header.i=@a.example header.s=s2048'])
+    expect(text).not.toMatch(/07700900123|selector9/)
+    expect(text).toMatch(/header\.s=20260707.*header\.s=s2048/)
   })
 
   it('stays fast on long tokens', () => {
@@ -144,5 +150,29 @@ describe('failureReport masking', () => {
     const started = Date.now()
     report([`Received: from ${long} (${long}.example [192.0.2.1]) by mx.google.com with ESMTPS id 1; date`, `X-Forwarded-For: ${long}@${long}.example`])
     expect(Date.now() - started).toBeLessThan(1000)
+  })
+})
+
+describe('failureReport selectors with a receiving hop', () => {
+  const lines = [
+    'Received: from mail.protonmail.ch (mail.protonmail.ch. [185.70.43.1]) by mx.google.com with ESMTPS id 1; date',
+    'Authentication-Results: mx.google.com; dkim=pass header.d=protonmail.com header.s=protonmail3; dkim=fail header.d=gmail.com header.s=alice-laptop',
+    'DKIM-Signature: v=1; a=rsa-sha256; s=protonmail3; d=protonmail.com; bh=x; b=y',
+    'DKIM-Signature: v=1; a=rsa-sha256; s=alice-laptop; d=gmail.com; bh=x; b=y',
+    'DKIM-Signature: v=1; a=rsa-sha256; s=bob-desktop; d=google.com; bh=x; b=y',
+  ]
+  const headers = lines.map(header)
+  const hop = {
+    receiver: 'gmail',
+    index: 0,
+    received: parseReceived(headers[0].value),
+    authResults: parseAuthResults(headers[1].value),
+  }
+
+  it("keeps a provider's selector only for a signature the receiving server passed", () => {
+    const { report: text } = failureReport({ headers, hop, detail: null, keepIp: () => false })
+    expect(text).toContain('header.s=protonmail3')
+    expect(text).toContain('s=protonmail3; d=protonmail.com')
+    expect(text).not.toMatch(/alice-laptop|bob-desktop/)
   })
 })

@@ -1,5 +1,5 @@
 import type { Header } from 'postal-mime'
-import { isIpAddress } from './headers'
+import { dkimDomain, isIpAddress } from './headers'
 import type { ReceivingHop } from './index'
 
 /**
@@ -63,15 +63,13 @@ const cutValues = (text: string): string =>
     .replace(/\bid\s+[^\s;()]+/g, 'id …')
 
 /**
- * Whether a DKIM selector stays readable: any selector a known provider signs
- * with, Cloudflare-style ones (`cf2024-1`, a rotated `cf2025-1`, `cf-bounce`),
- * which Cloudflare also uses when signing as the user's domain and the checks
- * read, and generic ones (dates, `selector1`, `s1024`, `arc-…`). Any other
- * selector is a sender's own choice and may name them.
+ * Selectors whose shape alone says nothing about anyone: Cloudflare-style ones
+ * (`cf2024-1`, a rotated `cf2025-1`, `cf-bounce`), which Cloudflare also uses
+ * when signing as the user's domain and the checks read, and generic ones
+ * (`20260707`, `selector1`, `s1024`, `arc-20260327`). Only these exact
+ * shapes: a longer number could be anything, such as a phone number.
  */
-const isReadableSelector = (selector: string, domain: string | null): boolean =>
-  (domain !== null && isProviderDomain(domain)) ||
-  /^(?:cf\d{4}-\d+|cf-bounce|selector\d+|s\d+|\d+|arc-\d+)$/i.test(selector)
+const GENERIC_SELECTOR = /^(?:cf\d{4}-\d{1,2}|cf-bounce|selector[12]|s\d{3,4}|\d{8}|arc-\d{8})$/i
 
 // A selector, and the domain it signs for: DKIM `d=` or `header.d=`, or the
 // domain of `header.i=`, in the same signature or result.
@@ -133,9 +131,25 @@ class Masker {
   private readonly labels = new Map<string, string>()
   private readonly selectors = new Map<string, string>()
   private readonly keepIp: (ip: string) => boolean
+  /** `domain|selector` of each signature the receiving server verified (`dkim=pass`). */
+  private readonly verified: Set<string>
 
-  constructor(keepIp: (ip: string) => boolean) {
+  constructor(keepIp: (ip: string) => boolean, verified: Set<string>) {
     this.keepIp = keepIp
+    this.verified = verified
+  }
+
+  /**
+   * Whether a selector stays readable: a generic one, or a known provider's
+   * that the receiving server verified. A `d=` or a result elsewhere is only a
+   * claim, so a custom selector next to a provider's domain stays masked
+   * unless the receiving server's verdict passed that exact signature.
+   */
+  private isReadableSelector(selector: string, domain: string | null): boolean {
+    return (
+      GENERIC_SELECTOR.test(selector) ||
+      (domain !== null && isProviderDomain(domain) && this.verified.has(`${domain}|${selector.toLowerCase()}`))
+    )
   }
 
   /** Registers the domains in `texts`, so each is masked the same way everywhere. */
@@ -202,7 +216,7 @@ class Masker {
     }
     const mask = (part: string, domain: string | null) =>
       part.replace(SELECTOR, (match, before: string, key: string, selector: string) =>
-        isReadableSelector(selector, domain) ? match : `${before}${key}=${this.maskSelector(selector)}`,
+        this.isReadableSelector(selector, domain) ? match : `${before}${key}=${this.maskSelector(selector)}`,
       )
     if (signature) {
       return mask(text, domainOf(text))
@@ -291,7 +305,13 @@ export function failureReport({
   const lines = reportedHeaders(headers, hop).map(
     (header) => `${header.originalKey ?? header.key}: ${cutValues(header.value.replace(/\s+/g, ' ').trim())}`,
   )
-  const masker = new Masker(keepIp)
+  // Only the receiving server's own verdict says which signatures are real.
+  const verified = new Set(
+    (hop?.authResults?.results ?? [])
+      .filter((result) => result.method === 'dkim' && result.result === 'pass' && result.props['header.s'])
+      .map((result) => `${dkimDomain(result)}|${result.props['header.s'].toLowerCase()}`),
+  )
+  const masker = new Masker(keepIp, verified)
   masker.learn([...lines, detail ?? ''])
   return {
     detail: detail === null ? null : masker.mask(detail),
