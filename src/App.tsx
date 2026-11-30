@@ -194,6 +194,7 @@ export default function App() {
   const [signatureMode, setSignatureMode] = useState<SignatureMode>('shared')
   const [allowRemoteImages, setAllowRemoteImages] = useState(false)
   const [contactAutoAdd, setContactAutoAdd] = useState(true)
+  const [showImapFolders, setShowImapFolders] = useState(false)
   const [autoReplyMode, setAutoReplyMode] = useState<AutoReplyMode>('shared')
   const [autoReplyEnabled, setAutoReplyEnabled] = useState(false)
   const [autoReplySubject, setAutoReplySubject] = useState('')
@@ -313,6 +314,17 @@ export default function App() {
         }
       }
     : undefined
+  const detailFolders = detail
+    ? (foldersByAccount.find((group) => group.account.id === detail.accountId)?.folders ?? [])
+    : []
+  const canMoveDetail = detailAccount?.kind === 'imap'
+  const moveDetail = canMoveDetail
+    ? (target: string) => {
+        if (detail) {
+          void runMessageAction([detail.id], 'move', target)
+        }
+      }
+    : undefined
   const searchFolders = useMemo(() => {
     const source =
       selectedAccountId === 'all'
@@ -329,7 +341,7 @@ export default function App() {
   }, [selectedAccountId, foldersByAccount, folders])
 
   useEffect(() => {
-    if (auth !== 'ok') {
+    if (auth !== 'ok' || !showImapFolders) {
       setFolders([])
       setFoldersByAccount([])
       return
@@ -396,7 +408,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [auth, selectedAccountId, accounts, foldersRefreshKey])
+  }, [auth, selectedAccountId, accounts, foldersRefreshKey, showImapFolders])
 
   const load = useCallback(async () => {
     setAuth('loading')
@@ -442,6 +454,7 @@ export default function App() {
         setSignatureMode(settingsResponse.signatureMode)
         setAllowRemoteImages(settingsResponse.allowRemoteImages)
         setContactAutoAdd(settingsResponse.contactAutoAdd ?? true)
+        setShowImapFolders(settingsResponse.showImapFolders ?? false)
         setAutoReplyMode(settingsResponse.autoReplyMode ?? 'shared')
         setAutoReplyEnabled(settingsResponse.autoReplyEnabled ?? false)
         setAutoReplySubject(settingsResponse.autoReplySubject ?? '')
@@ -1027,6 +1040,18 @@ export default function App() {
     }
     return result
   }, [messages, query, searchResults, selectedLabelId, hiddenIds])
+
+  const moveFolders = useMemo(() => {
+    const selected = visibleMessages.filter((message) => selectedIds.includes(message.id))
+    const accountIds = new Set(selected.map((message) => message.accountId))
+    if (accountIds.size !== 1) {
+      return []
+    }
+    const [accountId] = accountIds
+    return (
+      foldersByAccount.find((group) => group.account.id === accountId)?.folders ?? []
+    )
+  }, [visibleMessages, selectedIds, foldersByAccount])
 
   const listHasMore = query.trim() ? Boolean(searchCursor) : Boolean(nextCursor)
 
@@ -1829,6 +1854,18 @@ export default function App() {
     }
   }
 
+  async function changeShowImapFolders(value: boolean) {
+    setShowImapFolders(value)
+    if (!value && folder.startsWith('c:')) {
+      openFolder('inbox')
+    }
+    try {
+      await api.updateSettings({ showImapFolders: value })
+    } catch (error) {
+      setSettingsError(errorText(error, tRef.current))
+    }
+  }
+
   async function changeAutoReply(patch: {
     mode?: AutoReplyMode
     enabled?: boolean
@@ -2104,6 +2141,8 @@ export default function App() {
             onAllowRemoteImagesChange={(value) => void changeAllowRemoteImages(value)}
             contactAutoAdd={contactAutoAdd}
             onContactAutoAddChange={(value) => void changeContactAutoAdd(value)}
+            showImapFolders={showImapFolders}
+            onShowImapFoldersChange={(value) => void changeShowImapFolders(value)}
             autoReplyMode={autoReplyMode}
             autoReplyEnabled={autoReplyEnabled}
             autoReplySubject={autoReplySubject}
@@ -2177,7 +2216,7 @@ export default function App() {
                   loading={!listLoaded}
                   syncing={syncingMessages}
                   folder={folder}
-                  folders={folders}
+                  folders={moveFolders}
                   labelName={selectedLabel?.name ?? null}
                   titleOverride={query.trim() ? t('search.resultsTitle', { query: query.trim() }) : null}
                   showFolder={Boolean(query.trim())}
@@ -2244,6 +2283,8 @@ export default function App() {
                     )
                   }}
                   onMarkUnread={markDetailUnread}
+                  folders={detailFolders}
+                  onMove={moveDetail}
                 />
               </>
             ) : selectedMessageId ? (
@@ -2290,6 +2331,8 @@ export default function App() {
                   )
                 }}
                 onMarkUnread={markDetailUnread}
+                folders={detailFolders}
+                onMove={moveDetail}
               />
             ) : (
               <MailList
@@ -2299,7 +2342,7 @@ export default function App() {
                 loading={!listLoaded}
                 syncing={syncingMessages}
                 folder={folder}
-                folders={folders}
+                folders={moveFolders}
                 labelName={selectedLabel?.name ?? null}
                 titleOverride={query.trim() ? t('search.resultsTitle', { query: query.trim() }) : null}
                 showFolder={Boolean(query.trim())}

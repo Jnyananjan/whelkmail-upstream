@@ -259,6 +259,7 @@ export const appSettingsSchema = z.object({
   allowRemoteImages: z.boolean().optional(),
   metadataRetentionDays: z.number().int().min(0).max(3650).optional(),
   contactAutoAdd: z.boolean().optional(),
+  showImapFolders: z.boolean().optional(),
   autoReplyMode: z.enum(['shared', 'per_account']).optional(),
   autoReplyEnabled: z.boolean().optional(),
   autoReplySubject: z.string().trim().max(200).optional(),

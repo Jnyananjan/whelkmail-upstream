@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Download,
   FileText,
+  FolderInput,
   Mail,
   Palette,
   Reply,
@@ -14,7 +15,7 @@ import {
   Tag,
   Trash2,
 } from 'lucide-react'
-import type { Label, MessageDetail, MessageSummary } from '../../shared/types'
+import type { FolderInfo, Label, MessageDetail, MessageSummary } from '../../shared/types'
 import { useI18n } from '../i18n'
 import { splitQuotedText } from '../lib/quotes'
 import { useTheme } from '../lib/theme'
@@ -46,6 +47,8 @@ interface ReadingPaneProps {
   onDelete?: () => void
   onToggleSpam?: () => void
   onMarkUnread?: () => void
+  folders?: FolderInfo[]
+  onMove?: (target: string) => void
   onAlwaysShowImages?: () => void
   actionBusy?: boolean
 }
@@ -151,6 +154,8 @@ export function ReadingPane({
   onDelete,
   onToggleSpam,
   onMarkUnread,
+  folders = [],
+  onMove,
   onAlwaysShowImages,
   actionBusy = false,
 }: ReadingPaneProps) {
@@ -247,6 +252,9 @@ export function ReadingPane({
   // Gmail shows the conversation as a stack: the opened message expanded in
   // place, the others as one-line headers you can click to open.
   const stack = thread.length > 0 ? thread : [message]
+  const customMoveFolders = folders.filter(
+    (item) => !item.special && item.selectable && item.key !== message.folder,
+  )
   const senderName = message.from.name?.trim() || message.from.email || t('list.unknownSender')
   const toMe = message.to.some(
     (item) => item.email.toLowerCase() === message.accountEmail.toLowerCase(),
@@ -279,6 +287,54 @@ export function ReadingPane({
           <ToolbarButton label={t('reading.markUnread')} onClick={onMarkUnread} disabled={actionBusy}>
             <Mail size={17} />
           </ToolbarButton>
+        ) : null}
+        {onMove ? (
+          <details className="relative">
+            <summary
+              title={t('list.moveTo')}
+              aria-label={t('list.moveTo')}
+              className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full text-slate-600 hover:bg-slate-100"
+            >
+              <FolderInput size={17} />
+            </summary>
+            <div className="absolute left-0 z-30 mt-1 w-56 max-w-[calc(100vw-1rem)] rounded-xl border border-line bg-white p-1 shadow-lg">
+              {[
+                { target: 'inbox', label: t('list.moveInbox'), disabled: message.folder === 'inbox' },
+                { target: 'spam', label: t('list.moveSpam'), disabled: message.folder === 'spam' },
+                { target: 'trash', label: t('list.moveTrash'), disabled: false },
+              ].map((item) => (
+                <button
+                  key={item.target}
+                  type="button"
+                  disabled={item.disabled || actionBusy}
+                  onClick={(event) => {
+                    onMove(item.target)
+                    event.currentTarget.closest('details')?.removeAttribute('open')
+                  }}
+                  className="flex w-full items-center rounded-lg px-2 py-1.5 text-left text-xs hover:bg-slate-50 disabled:opacity-40"
+                >
+                  {item.label}
+                </button>
+              ))}
+              {customMoveFolders.length > 0 ? (
+                <div className="my-1 border-t border-line" />
+              ) : null}
+              {customMoveFolders.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={(event) => {
+                    onMove(item.key)
+                    event.currentTarget.closest('details')?.removeAttribute('open')
+                  }}
+                  className="flex w-full items-center rounded-lg px-2 py-1.5 text-left text-xs hover:bg-slate-50 disabled:opacity-40"
+                >
+                  {item.name}
+                </button>
+              ))}
+            </div>
+          </details>
         ) : null}
         <details className="relative">
           <summary

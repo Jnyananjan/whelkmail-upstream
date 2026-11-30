@@ -10,6 +10,7 @@ const SIGNATURE_MODE_KEY = 'signature_mode'
 const ALLOW_REMOTE_IMAGES_KEY = 'allow_remote_images'
 const METADATA_RETENTION_KEY = 'metadata_retention_days'
 const CONTACT_AUTO_ADD_KEY = 'contact_auto_add'
+const SHOW_IMAP_FOLDERS_KEY = 'show_imap_folders'
 const AUTO_REPLY_MODE_KEY = 'auto_reply_mode'
 const AUTO_REPLY_ENABLED_KEY = 'auto_reply_enabled'
 const AUTO_REPLY_SUBJECT_KEY = 'auto_reply_subject'
@@ -18,7 +19,7 @@ const AUTO_REPLY_BODY_HTML_KEY = 'auto_reply_body_html'
 
 export async function getSettings(env: Env): Promise<AppSettings> {
   const result = await env.DB.prepare(
-    'SELECT key, value FROM app_settings WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'SELECT key, value FROM app_settings WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   )
     .bind(
       DEFAULT_SIGNATURE_KEY,
@@ -27,6 +28,7 @@ export async function getSettings(env: Env): Promise<AppSettings> {
       ALLOW_REMOTE_IMAGES_KEY,
       METADATA_RETENTION_KEY,
       CONTACT_AUTO_ADD_KEY,
+      SHOW_IMAP_FOLDERS_KEY,
       AUTO_REPLY_MODE_KEY,
       AUTO_REPLY_ENABLED_KEY,
       AUTO_REPLY_SUBJECT_KEY,
@@ -44,6 +46,7 @@ export async function getSettings(env: Env): Promise<AppSettings> {
     allowRemoteImages: values.get(ALLOW_REMOTE_IMAGES_KEY) === '1',
     metadataRetentionDays: Number.isFinite(retention) && retention > 0 ? Math.floor(retention) : 0,
     contactAutoAdd: values.get(CONTACT_AUTO_ADD_KEY) !== '0',
+    showImapFolders: values.get(SHOW_IMAP_FOLDERS_KEY) === '1',
     autoReplyMode: values.get(AUTO_REPLY_MODE_KEY) === 'per_account' ? 'per_account' : 'shared',
     autoReplyEnabled: values.get(AUTO_REPLY_ENABLED_KEY) === '1',
     autoReplySubject: values.get(AUTO_REPLY_SUBJECT_KEY) ?? '',
@@ -134,6 +137,9 @@ async function updateSettings(context: Parameters<PagesFunction<Env>>[0]): Promi
         'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
       ).bind(key, value),
     )
+  }
+  if (parsed.data.showImapFolders !== undefined) {
+    put(SHOW_IMAP_FOLDERS_KEY, parsed.data.showImapFolders ? '1' : '0')
   }
   if (parsed.data.autoReplyMode !== undefined) {
     put(AUTO_REPLY_MODE_KEY, parsed.data.autoReplyMode)

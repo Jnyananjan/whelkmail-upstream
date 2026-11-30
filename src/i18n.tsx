@@ -285,6 +285,9 @@ const en: Record<string, string> = {
   'settings.remoteImages': 'Load remote images by default',
   'settings.remoteImagesHint':
     'Remote images can be used to track when a message is opened. You can still hide them per message.',
+  'settings.showImapFolders': 'Show IMAP folders',
+  'settings.showImapFoldersHint':
+    'List the provider folders in the sidebar and offer them as move targets. Leave this off if you organize mail with labels.',
   'settings.retention': 'Synced message metadata',
   'settings.retentionHint':
     'Messages older than this are removed from the local mirror. They stay on the provider. Drafts are never removed.',
@@ -1064,6 +1067,9 @@ const it: Record<string, string> = {
   'settings.remoteImages': 'Carica le immagini remote per impostazione predefinita',
   'settings.remoteImagesHint':
     'Le immagini remote possono essere usate per tracciare l’apertura di un messaggio. Puoi comunque nasconderle per singolo messaggio.',
+  'settings.showImapFolders': 'Mostra le cartelle IMAP',
+  'settings.showImapFoldersHint':
+    'Elenca le cartelle del provider nella sidebar e usale come destinazioni. Lascia disattivato se organizzi la posta con le etichette.',
   'settings.retention': 'Metadati dei messaggi sincronizzati',
   'settings.retentionHint':
     'I messaggi più vecchi vengono rimossi dalla copia locale. Restano sul provider. Le bozze non vengono mai rimosse.',
@@ -1842,6 +1848,9 @@ const ptBR: Record<string, string> = {
   'settings.remoteImages': 'Carregar imagens remotas por padrão',
   'settings.remoteImagesHint':
     'Imagens remotas podem ser usadas para rastrear a abertura da mensagem. Você ainda pode ocultá-las individualmente.',
+  'settings.showImapFolders': 'Mostrar pastas IMAP',
+  'settings.showImapFoldersHint':
+    'Lista as pastas do provedor na barra lateral e as oferece como destinos. Deixe desativado se organiza os e-mails com marcadores.',
   'settings.retention': 'Metadados sincronizados',
   'settings.retentionHint':
     'Mensagens mais antigas que este período saem do índice local, mas permanecem no provedor. Rascunhos nunca são removidos.',

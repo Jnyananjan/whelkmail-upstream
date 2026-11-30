@@ -235,6 +235,8 @@ export interface AppSettings {
   metadataRetentionDays: number
   /** Add recipients of a sent message to Other contacts for autocomplete. */
   contactAutoAdd: boolean
+  /** List provider IMAP folders in the sidebar and offer them as move targets. */
+  showImapFolders: boolean
   autoReplyMode: AutoReplyMode
   autoReplyEnabled: boolean
   autoReplySubject: string

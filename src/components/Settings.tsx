@@ -81,6 +81,8 @@ interface SettingsProps {
   onAllowRemoteImagesChange: (value: boolean) => void
   contactAutoAdd: boolean
   onContactAutoAddChange: (value: boolean) => void
+  showImapFolders: boolean
+  onShowImapFoldersChange: (value: boolean) => void
   autoReplyMode: AutoReplyMode
   autoReplyEnabled: boolean
   autoReplySubject: string
@@ -1152,6 +1154,8 @@ export function Settings({
   onAllowRemoteImagesChange,
   contactAutoAdd,
   onContactAutoAddChange,
+  showImapFolders,
+  onShowImapFoldersChange,
   autoReplyMode,
   autoReplyEnabled,
   autoReplySubject,
@@ -1361,6 +1365,18 @@ export function Settings({
                 />
                 {t('settings.remoteImages')}
               </label>
+              <label className="mt-3 flex items-center gap-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={showImapFolders}
+                  onChange={(event) => onShowImapFoldersChange(event.target.checked)}
+                  className="h-4 w-4"
+                />
+                {t('settings.showImapFolders')}
+              </label>
+              <p className="mt-1 text-[11px] text-muted">
+                {t('settings.showImapFoldersHint')}
+              </p>
               <p className="mt-1 text-[11px] text-muted">{t('settings.remoteImagesHint')}</p>
               <label className="mt-3 block text-xs">
                 <span className="mb-1 block font-medium text-muted">
