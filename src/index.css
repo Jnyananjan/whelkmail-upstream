@@ -124,3 +124,167 @@ body {
     animation: none;
   }
 }
+
+/* Dark theme.
+ *
+ * Tailwind v4 utilities point at --color-* variables, so flipping the slate
+ * scale changes every text/bg slate class at once instead of editing hundreds
+ * of components. The few literal surfaces are mapped below: white cards become
+ * the raised surface, while solid dark buttons keep a dark background so their
+ * white labels stay readable.
+ */
+html.dark {
+  color-scheme: dark;
+  --color-canvas: #0b1220;
+  --color-ink: #e5e7eb;
+  --color-muted: #94a3b8;
+  --color-line: #1f2937;
+  --color-brand-soft: #3a1515;
+
+  --color-slate-50: #0b1220;
+  --color-slate-100: #111827;
+  --color-slate-200: #1f2937;
+  --color-slate-300: #374151;
+  --color-slate-400: #4b5563;
+  --color-slate-500: #6b7280;
+  --color-slate-600: #9ca3af;
+  --color-slate-700: #d1d5db;
+  --color-slate-800: #e5e7eb;
+  --color-slate-900: #f3f4f6;
+}
+
+html.dark .bg-slate-900 {
+  background-color: #1e293b;
+}
+
+html.dark .hover\:bg-slate-700:hover {
+  background-color: #334155;
+}
+
+html.dark [class~="bg-white"] {
+  background-color: #111827;
+}
+
+html.dark .bg-white\/70 {
+  background-color: rgb(17 24 39 / 0.7);
+}
+
+html.dark .hover\:bg-white\/70:hover {
+  background-color: rgb(17 24 39 / 0.7);
+}
+
+html.dark .focus-within\:bg-white:focus-within {
+  background-color: #111827;
+}
+
+html.dark .bg-\[\#eaf1fb\] {
+  background-color: #1f2937;
+}
+
+html.dark .bg-amber-50 {
+  background-color: #2a1f0a;
+}
+
+html.dark .bg-amber-100 {
+  background-color: #3a2a0c;
+}
+
+html.dark .bg-amber-800 {
+  background-color: #92400e;
+}
+
+html.dark .bg-amber-900 {
+  background-color: #78350f;
+}
+
+html.dark .text-amber-600 {
+  color: #fbbf24;
+}
+
+html.dark .text-amber-700 {
+  color: #fcd34d;
+}
+
+html.dark .text-amber-800 {
+  color: #fde68a;
+}
+
+html.dark .text-amber-900 {
+  color: #fef3c7;
+}
+
+html.dark .border-amber-200 {
+  border-color: #78350f;
+}
+
+html.dark .border-amber-300 {
+  border-color: #92400e;
+}
+
+html.dark .bg-red-50 {
+  background-color: #3f1212;
+}
+
+html.dark .bg-red-100 {
+  background-color: #4c1616;
+}
+
+html.dark .border-red-200 {
+  border-color: #7f1d1d;
+}
+
+html.dark .text-brand-strong {
+  color: #fca5a5;
+}
+
+html.dark .bg-emerald-50 {
+  background-color: #052e1b;
+}
+
+html.dark .text-emerald-600 {
+  color: #34d399;
+}
+
+html.dark .text-emerald-700 {
+  color: #6ee7b7;
+}
+
+html.dark .bg-blue-50 {
+  background-color: #0c2340;
+}
+
+html.dark .bg-sky-50 {
+  background-color: #082f49;
+}
+
+html.dark .bg-sky-100 {
+  background-color: #0c4a6e;
+}
+
+html.dark .text-blue-800 {
+  color: #93c5fd;
+}
+
+html.dark .text-sky-900 {
+  color: #bae6fd;
+}
+
+html.dark .border-sky-200 {
+  border-color: #075985;
+}
+
+html.dark .border-sky-300 {
+  border-color: #0369a1;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background-color: #475569;
+}
+
+html.dark .file\:bg-white::file-selector-button {
+  background-color: #111827;
+}
+
+html.dark .focus\:bg-white:focus {
+  background-color: #111827;
+}

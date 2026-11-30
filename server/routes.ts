@@ -31,6 +31,7 @@ import * as label from '../functions/api/labels/[id]'
 import * as messages from '../functions/api/messages/index'
 import * as messageActions from '../functions/api/messages/actions'
 import * as messageSearch from '../functions/api/messages/search'
+import * as messageSeen from '../functions/api/messages/seen'
 import * as messageSend from '../functions/api/messages/send'
 import * as message from '../functions/api/messages/[id]/index'
 import * as messageDraft from '../functions/api/messages/[id]/draft'
@@ -108,6 +109,7 @@ export const routes: RouteEntry[] = [
   route('/api/messages', messages),
   route('/api/messages/actions', messageActions),
   route('/api/messages/search', messageSearch),
+  route('/api/messages/seen', messageSeen),
   route('/api/messages/send', messageSend),
   route('/api/messages/:id', message),
   route('/api/messages/:id/draft', messageDraft),

@@ -267,6 +267,12 @@ export default function App() {
 
   const selectedAccount = accounts.find((item) => item.id === selectedAccountId) ?? null
   const selectedLabel = labels.find((item) => item.id === selectedLabelId) ?? null
+  const canMarkSeen =
+    selectedAccountId === 'all' || selectedAccount?.kind === 'imap'
+  const detailAccount = detail ? accounts.find((item) => item.id === detail.accountId) : null
+  const canMarkDetailSeen = Boolean(
+    detail && detail.folder !== 'draft' && detailAccount?.kind === 'imap',
+  )
 
   const load = useCallback(async () => {
     setAuth('loading')
@@ -1207,8 +1213,57 @@ export default function App() {
     }
   }
 
-  async function createAccount(input: AccountCreateInput): Promise<Account | null> {
-    setOnboardingBusy(true)
+  async function runSeenAction(ids: string[], seen: boolean): Promise<void> {
+    if (ids.length === 0 || actionBusy) {
+      return
+    }
+    setActionBusy(true)
+    try {
+      const result = await api.messageSeen({ ids, seen })
+      if (result.errors.length > 0) {
+        setNotice(result.errors.map((item) => item.message).join('; '))
+      }
+      const failed = new Set(result.errors.flatMap((item) => item.ids))
+      const succeeded = ids.filter((id) => !failed.has(id))
+      if (succeeded.length > 0) {
+        const changed = new Set(succeeded)
+        setMessages((current) =>
+          current.map((item) => (changed.has(item.id) ? { ...item, unread: !seen } : item)),
+        )
+        setDetail((current) =>
+          current && changed.has(current.id) ? { ...current, unread: !seen } : current,
+        )
+      }
+      setSelectedIds([])
+      setRefreshKey((key) => key + 1)
+    } catch (error) {
+      setNotice(errorText(error, tRef.current))
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  async function runMarkFolderSeen(seen: boolean): Promise<void> {
+    if (!selectedAccount || selectedAccount.kind !== 'imap' || actionBusy) {
+      return
+    }
+    setActionBusy(true)
+    try {
+      const result = await api.messageSeen({ accountId: selectedAccount.id, folder, seen })
+      if (result.errors.length > 0) {
+        setNotice(result.errors.map((item) => item.message).join('; '))
+      }
+      setMessages((current) => current.map((item) => ({ ...item, unread: !seen })))
+      setDetail((current) => (current ? { ...current, unread: !seen } : current))
+      setRefreshKey((key) => key + 1)
+    } catch (error) {
+      setNotice(errorText(error, tRef.current))
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  async function createAccount(input: AccountCreateInput): Promise<Account | null> {    setOnboardingBusy(true)
     setOnboardingError(null)
     try {
       const response = await api.createAccount(input)
@@ -1988,6 +2043,19 @@ export default function App() {
                   onMessageAction={(id, action, target) =>
                     void runMessageAction([id], action, target)
                   }
+                  onSeen={
+                    canMarkSeen && folder !== 'draft'
+                      ? (seen) => void runSeenAction(selectedIds, seen)
+                      : undefined
+                  }
+                  onMarkAllRead={
+                    selectedAccount?.kind === 'imap' &&
+                    folder !== 'draft' &&
+                    !selectedLabel &&
+                    !query.trim()
+                      ? () => void runMarkFolderSeen(true)
+                      : undefined
+                  }
                   onSelect={(id) => void selectMessage(id)}
                   hasMore={listHasMore}
                   loadingMore={loadingMore}
@@ -2037,6 +2105,15 @@ export default function App() {
                       detail.folder === 'spam' ? 'inbox' : undefined,
                     )
                   }}
+                  onMarkUnread={
+                    canMarkDetailSeen
+                      ? () => {
+                          if (detail) {
+                            void runSeenAction([detail.id], false)
+                          }
+                        }
+                      : undefined
+                  }
                 />
               </>
             ) : selectedMessageId ? (

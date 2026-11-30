@@ -133,6 +133,25 @@ describe('IMAP connection', () => {
     )
     expect(state.closed).toBe(true)
   })
+
+  it('sets and clears \\Seen for one, many and all messages', async () => {
+    const { socket, state } = fakeImap({
+      greeting,
+      respond: (tag) => `${tag} OK\r\n`,
+    })
+
+    const connection = await ImapConnection.open(config, 200, connectorOf(socket))
+    await connection.setSeen([3, 5, 8], true)
+    await connection.setSeen([3], false)
+    await connection.setFolderSeen(true)
+    await connection.setFolderSeen(false)
+
+    const stores = state.sent.filter((line) => line.includes('UID STORE'))
+    expect(stores[0]).toMatch(/UID STORE 3,5,8 \+FLAGS \(\\Seen\)$/)
+    expect(stores[1]).toMatch(/UID STORE 3 -FLAGS \(\\Seen\)$/)
+    expect(stores[2]).toMatch(/UID STORE 1:\* \+FLAGS \(\\Seen\)$/)
+    expect(stores[3]).toMatch(/UID STORE 1:\* -FLAGS \(\\Seen\)$/)
+  })
 })
 
 describe('IMAP responses', () => {

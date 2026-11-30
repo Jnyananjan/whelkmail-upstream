@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   AlertCircle,
+  CheckCheck,
   ChevronDown,
   FolderInput,
   Inbox,
   Loader2,
+  Mail,
+  MailCheck,
   Paperclip,
   ShieldAlert,
   Trash2,
@@ -63,6 +66,8 @@ interface MailListProps {
   onToggleSelectAll?: (ids: string[]) => void
   onAction?: (action: MessageAction, target?: MoveTarget) => void
   onMessageAction?: (id: string, action: MessageAction, target?: MoveTarget) => void
+  onSeen?: (seen: boolean) => void
+  onMarkAllRead?: () => void
 }
 
 interface SwipeGesture {
@@ -210,6 +215,8 @@ export function MailList({
   onToggleSelectAll,
   onAction,
   onMessageAction,
+  onSeen,
+  onMarkAllRead,
 }: MailListProps) {
   const { t, locale } = useI18n()
   const isMobile = useIsMobile()
@@ -453,6 +460,30 @@ export function MailList({
             </span>
             {selectedCount > 0 ? (
               <div className="ml-auto flex items-center gap-1">
+                {onSeen ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => onSeen(true)}
+                      className="rounded p-1.5 text-muted hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+                      aria-label={t('list.markRead')}
+                      title={t('list.markRead')}
+                    >
+                      <MailCheck size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => onSeen(false)}
+                      className="rounded p-1.5 text-muted hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+                      aria-label={t('list.markUnread')}
+                      title={t('list.markUnread')}
+                    >
+                      <Mail size={16} />
+                    </button>
+                  </>
+                ) : null}
                 <button
                   type="button"
                   disabled={actionBusy}
@@ -530,6 +561,18 @@ export function MailList({
             ) : null}
             <span className="truncate font-medium">{title}</span>
             <span className="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted">
+              {onMarkAllRead ? (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={onMarkAllRead}
+                  className="rounded p-1 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+                  aria-label={t('list.markAllRead')}
+                  title={t('list.markAllRead')}
+                >
+                  <CheckCheck size={14} />
+                </button>
+              ) : null}
               {syncing ? (
                 <span className="flex items-center gap-1">
                   <Loader2 size={12} className="animate-spin" />

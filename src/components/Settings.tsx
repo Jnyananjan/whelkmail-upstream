@@ -29,6 +29,7 @@ import type {
   UpdateStatus,
 } from '../../shared/types'
 import { LOCALES, useI18n, type Locale } from '../i18n'
+import { useTheme, type ThemePreference } from '../lib/theme'
 import { htmlToPlainText, plainTextToHtml } from '../lib/rich-text'
 import { cn, formatBytes } from '../lib/utils'
 import {
@@ -1172,6 +1173,7 @@ export function Settings({
   onLogout,
 }: SettingsProps) {
   const { t, locale, setLocale } = useI18n()
+  const { theme, setTheme } = useTheme()
   const [signatureHtmlDraft, setSignatureHtmlDraft] = useState(
     defaultSignatureHtml.trim() || plainTextToHtml(defaultSignature),
   )
@@ -1184,6 +1186,11 @@ export function Settings({
     { id: 'notifications' as const, label: t('settings.tabNotifications') },
     { id: 'security' as const, label: t('settings.tabSecurity') },
     { id: 'system' as const, label: t('settings.tabSystem') },
+  ]
+  const themeOptions: { id: ThemePreference; label: string }[] = [
+    { id: 'system', label: t('settings.themeSystem') },
+    { id: 'light', label: t('settings.themeLight') },
+    { id: 'dark', label: t('settings.themeDark') },
   ]
 
   const installedVersion = health?.version ?? __APP_VERSION__
@@ -1278,6 +1285,33 @@ export function Settings({
                   ))}
                 </select>
               </label>
+            </div>
+
+            <div className="mt-3 rounded-2xl border border-line bg-white p-5">
+              <p className="text-sm font-medium">{t('settings.appearance')}</p>
+              <p className="mt-1 text-[11px] text-muted">{t('settings.themeHint')}</p>
+              <div
+                role="group"
+                aria-label={t('settings.theme')}
+                className="mt-3 flex gap-1 rounded-lg border border-line p-1"
+              >
+                {themeOptions.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={theme === option.id}
+                    onClick={() => setTheme(option.id)}
+                    className={cn(
+                      'flex-1 rounded-md px-2 py-1.5 text-xs font-medium',
+                      theme === option.id
+                        ? 'bg-brand text-white'
+                        : 'text-muted hover:bg-slate-100 hover:text-slate-900',
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="mt-3 rounded-2xl border border-line bg-white p-5">
