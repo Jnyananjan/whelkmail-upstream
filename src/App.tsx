@@ -186,6 +186,9 @@ export default function App() {
   const [contacts, setContacts] = useState<Contact[]>([])
   const [filters, setFilters] = useState<MailFilter[]>([])
   const [folders, setFolders] = useState<FolderInfo[]>([])
+  const [foldersByAccount, setFoldersByAccount] = useState<
+    { account: Account; folders: FolderInfo[] }[]
+  >([])
   const [defaultSignature, setDefaultSignature] = useState('')
   const [defaultSignatureHtml, setDefaultSignatureHtml] = useState('')
   const [signatureMode, setSignatureMode] = useState<SignatureMode>('shared')
@@ -292,29 +295,108 @@ export default function App() {
   const canMarkDetailSeen = Boolean(
     detail && detail.folder !== 'draft' && detailAccount?.kind === 'imap',
   )
+  const markSelectedSeen =
+    canMarkSeen && folder !== 'draft'
+      ? (seen: boolean) => void runSeenAction(selectedIds, seen)
+      : undefined
+  const markAllRead =
+    selectedAccount?.kind === 'imap' &&
+    folder !== 'draft' &&
+    !selectedLabel &&
+    !query.trim()
+      ? () => void runMarkFolderSeen(true)
+      : undefined
+  const markDetailUnread = canMarkDetailSeen
+    ? () => {
+        if (detail) {
+          void runSeenAction([detail.id], false)
+        }
+      }
+    : undefined
+  const searchFolders = useMemo(() => {
+    const source =
+      selectedAccountId === 'all'
+        ? foldersByAccount.flatMap((group) => group.folders)
+        : folders
+    const seen = new Set<string>()
+    return source.filter((item) => {
+      if (item.special || !item.selectable || seen.has(item.key)) {
+        return false
+      }
+      seen.add(item.key)
+      return true
+    })
+  }, [selectedAccountId, foldersByAccount, folders])
 
   useEffect(() => {
-    if (auth !== 'ok' || !selectedAccount || selectedAccount.kind !== 'imap') {
+    if (auth !== 'ok') {
       setFolders([])
+      setFoldersByAccount([])
       return
     }
+    const imapAccounts = accounts.filter((item) => item.kind === 'imap')
+    if (selectedAccountId === 'all') {
+      setFolders([])
+      setFoldersByAccount(imapAccounts.map((account) => ({ account, folders: [] })))
+      if (imapAccounts.length === 0) {
+        return
+      }
+      let cancelled = false
+      Promise.allSettled(
+        imapAccounts.map(async (account) => ({
+          account,
+          folders: (await api.folders(account.id)).folders,
+        })),
+      )
+        .then((results) => {
+          if (cancelled) {
+            return
+          }
+          setFoldersByAccount(
+            imapAccounts.map((account, index) => {
+              const result = results[index]
+              return result?.status === 'fulfilled'
+                ? result.value
+                : { account, folders: [] }
+            }),
+          )
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setFoldersByAccount([])
+          }
+        })
+      return () => {
+        cancelled = true
+      }
+    }
+    const account = accounts.find((item) => item.id === selectedAccountId)
+    if (!account || account.kind !== 'imap') {
+      setFolders([])
+      setFoldersByAccount([])
+      return
+    }
+    setFolders([])
+    setFoldersByAccount([{ account, folders: [] }])
     let cancelled = false
     api
-      .folders(selectedAccount.id)
+      .folders(account.id)
       .then((response) => {
         if (!cancelled) {
           setFolders(response.folders)
+          setFoldersByAccount([{ account, folders: response.folders }])
         }
       })
       .catch(() => {
         if (!cancelled) {
           setFolders([])
+          setFoldersByAccount([{ account, folders: [] }])
         }
       })
     return () => {
       cancelled = true
     }
-  }, [auth, selectedAccount, foldersRefreshKey])
+  }, [auth, selectedAccountId, accounts, foldersRefreshKey])
 
   const load = useCallback(async () => {
     setAuth('loading')
@@ -1428,12 +1510,13 @@ export default function App() {
     }
   }
 
-  async function createFolder(name: string): Promise<boolean> {
-    if (!selectedAccount || selectedAccount.kind !== 'imap') {
+  async function createFolder(accountId: string, name: string): Promise<boolean> {
+    const account = accounts.find((item) => item.id === accountId)
+    if (!account || account.kind !== 'imap') {
       return false
     }
     try {
-      await api.createFolder(selectedAccount.id, name)
+      await api.createFolder(account.id, name)
       setFoldersRefreshKey((key) => key + 1)
       return true
     } catch (error) {
@@ -1680,7 +1763,10 @@ export default function App() {
     }
   }
 
-  function openFolder(next: Folder) {
+  function openFolder(next: Folder, accountId?: string) {
+    if (accountId) {
+      setSelectedAccountId(accountId)
+    }
     setListLoaded(false)
     setMessages([])
     setFolder(next)
@@ -1881,10 +1967,11 @@ export default function App() {
         folder={folder}
         labels={labels}
         selectedLabelId={selectedLabelId}
-        folders={folders}
+        accountFolders={foldersByAccount}
         mobileOpen={mobileSidebarOpen}
         onCompose={() => openCompose(null)}
         onFolder={openFolder}
+        onOpenAccountFolder={(accountId, next) => openFolder(next, accountId)}
         onSelectLabel={selectLabel}
         onCreateLabel={createLabel}
         onCreateFolder={createFolder}
@@ -1905,7 +1992,7 @@ export default function App() {
           selectedAccountId={selectedAccountId}
           query={query}
           scope={searchScope}
-          folders={folders}
+          folders={searchFolders}
           searching={searchLoading}
           onScopeChange={setSearchScope}
           onSelectAccount={(id) => {
@@ -2105,19 +2192,8 @@ export default function App() {
                   onMessageAction={(id, action, target) =>
                     void runMessageAction([id], action, target)
                   }
-                  onSeen={
-                    canMarkSeen && folder !== 'draft'
-                      ? (seen) => void runSeenAction(selectedIds, seen)
-                      : undefined
-                  }
-                  onMarkAllRead={
-                    selectedAccount?.kind === 'imap' &&
-                    folder !== 'draft' &&
-                    !selectedLabel &&
-                    !query.trim()
-                      ? () => void runMarkFolderSeen(true)
-                      : undefined
-                  }
+                  onSeen={markSelectedSeen}
+                  onMarkAllRead={markAllRead}
                   onSelect={(id) => void selectMessage(id)}
                   hasMore={listHasMore}
                   loadingMore={loadingMore}
@@ -2167,15 +2243,7 @@ export default function App() {
                       detail.folder === 'spam' ? 'inbox' : undefined,
                     )
                   }}
-                  onMarkUnread={
-                    canMarkDetailSeen
-                      ? () => {
-                          if (detail) {
-                            void runSeenAction([detail.id], false)
-                          }
-                        }
-                      : undefined
-                  }
+                  onMarkUnread={markDetailUnread}
                 />
               </>
             ) : selectedMessageId ? (
@@ -2221,6 +2289,7 @@ export default function App() {
                     detail.folder === 'spam' ? 'inbox' : undefined,
                   )
                 }}
+                onMarkUnread={markDetailUnread}
               />
             ) : (
               <MailList
@@ -2245,6 +2314,8 @@ export default function App() {
                 onMessageAction={(id, action, target) =>
                   void runMessageAction([id], action, target)
                 }
+                onSeen={markSelectedSeen}
+                onMarkAllRead={markAllRead}
                 onSelect={(id) => void selectMessage(id)}
                 hasMore={listHasMore}
                 loadingMore={loadingMore}
