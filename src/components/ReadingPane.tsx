@@ -6,6 +6,7 @@ import {
   Download,
   FileText,
   Mail,
+  Palette,
   Reply,
   ReplyAll,
   ShieldAlert,
@@ -16,6 +17,7 @@ import {
 import type { Label, MessageDetail, MessageSummary } from '../../shared/types'
 import { useI18n } from '../i18n'
 import { splitQuotedText } from '../lib/quotes'
+import { useTheme } from '../lib/theme'
 import {
   cn,
   displayAddress,
@@ -43,6 +45,7 @@ interface ReadingPaneProps {
   onSetLabels: (labelIds: string[]) => void
   onDelete?: () => void
   onToggleSpam?: () => void
+  onMarkUnread?: () => void
   onAlwaysShowImages?: () => void
   actionBusy?: boolean
 }
@@ -52,8 +55,12 @@ function emailDocument(
   allowImages: boolean,
   cidMap: Map<string, string>,
   hideQuotes = false,
+  dark = false,
 ): string {
   const imgSrc = allowImages ? '* data: blob: cid:' : 'data:'
+  const background = dark ? '#0f172a' : '#fff'
+  const foreground = dark ? '#e5e7eb' : '#202124'
+  const link = dark ? '#93c5fd' : '#1a73e8'
   const clean = html
     .replace(/\bsrc\s*=\s*(["'])cid:([^"']+)\1/gi, (match, quote: string, cid: string) => {
       let key = cid
@@ -78,16 +85,17 @@ function emailDocument(
         : `<a${attrs} target="_blank" rel="noopener noreferrer">`,
     )
   const style = [
-    'html,body{margin:0;padding:0;background:#fff}',
+    `html,body{margin:0;padding:0;background:${background}}`,
     'body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;',
-    'font-size:14px;line-height:1.5;color:#202124;word-break:break-word;overflow-wrap:anywhere}',
-    'img{max-width:100%;height:auto}table{max-width:100%}a{color:#1a73e8}',
+    `font-size:14px;line-height:1.5;color:${foreground};word-break:break-word;overflow-wrap:anywhere}`,
+    `img{max-width:100%;height:auto}table{max-width:100%}a{color:${link}}`,
     // Like Gmail: the quoted original stays out of the way until asked for.
     hideQuotes
       ? 'blockquote,.gmail_quote,#divRplyFwdMsg,.moz-cite-prefix{display:none!important}'
       : '',
   ].join('')
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${imgSrc}; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'; media-src 'none';"><style>${style}</style></head><body>${clean}</body></html>`
+  const colorScheme = dark ? '<meta name="color-scheme" content="dark">' : ''
+  return `<!doctype html><html><head><meta charset="utf-8">${colorScheme}<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${imgSrc}; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'; media-src 'none';"><style>${style}</style></head><body>${clean}</body></html>`
 }
 
 function ToolbarButton({
@@ -142,10 +150,14 @@ export function ReadingPane({
   onSetLabels,
   onDelete,
   onToggleSpam,
+  onMarkUnread,
   onAlwaysShowImages,
   actionBusy = false,
 }: ReadingPaneProps) {
   const { t, locale } = useI18n()
+  const { resolved } = useTheme()
+  const [originalColors, setOriginalColors] = useState(false)
+  const darkEmail = resolved === 'dark'
   const [imageState, setImageState] = useState<{ id: string | null; show: boolean }>({
     id: null,
     show: false,
@@ -263,6 +275,11 @@ export function ReadingPane({
             {message.folder === 'spam' ? <ShieldCheck size={17} /> : <ShieldAlert size={17} />}
           </ToolbarButton>
         ) : null}
+        {onMarkUnread ? (
+          <ToolbarButton label={t('reading.markUnread')} onClick={onMarkUnread} disabled={actionBusy}>
+            <Mail size={17} />
+          </ToolbarButton>
+        ) : null}
         <details className="relative">
           <summary
             title={t('reading.labels')}
@@ -308,6 +325,18 @@ export function ReadingPane({
             )}
           </div>
         </details>
+        {darkEmail && message.html ? (
+          <ToolbarButton
+            label={
+              originalColors
+                ? t('reading.emailDarkColors')
+                : t('reading.emailOriginalColors')
+            }
+            onClick={() => setOriginalColors((current) => !current)}
+          >
+            <Palette size={17} />
+          </ToolbarButton>
+        ) : null}
         {rawUrl ? (
           <ToolbarButton label={t('reading.downloadEml')} href={rawUrl}>
             <Download size={17} />
@@ -446,7 +475,13 @@ export function ReadingPane({
                       ref={frameRef}
                       title={message.subject || t('list.noSubject')}
                       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-                      srcDoc={emailDocument(html, showImages, cidMap, hasHtmlQuote && !showQuote)}
+                      srcDoc={emailDocument(
+                        html,
+                        showImages,
+                        cidMap,
+                        hasHtmlQuote && !showQuote,
+                        darkEmail && !originalColors,
+                      )}
                       onLoad={() => {
                         const doc = frameRef.current?.contentDocument
                         if (!doc) {

@@ -529,7 +529,19 @@ export class ImapConnection {
   }
 
   async markSeen(uid: number): Promise<void> {
-    await this.command(`UID STORE ${uid} +FLAGS (\\Seen)`)
+    await this.setSeen([uid], true)
+  }
+
+  async setSeen(uids: number[], seen: boolean): Promise<void> {
+    if (uids.length === 0) {
+      return
+    }
+    await this.command(`UID STORE ${uids.join(',')} ${seen ? '+' : '-'}FLAGS (\\Seen)`)
+  }
+
+  /** Mark every message in the selected mailbox as read or unread in one STORE. */
+  async setFolderSeen(seen: boolean): Promise<void> {
+    await this.command(`UID STORE 1:* ${seen ? '+' : '-'}FLAGS (\\Seen)`)
   }
 
   async deleteMessage(uid: number): Promise<void> {

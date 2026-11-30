@@ -377,6 +377,36 @@ export async function markMessageSeen(
   })
 }
 
+export async function markMessagesSeen(
+  env: Env,
+  account: AccountRow,
+  folder: Folder,
+  uids: number[],
+  seen: boolean,
+): Promise<void> {
+  if (uids.length === 0) {
+    return
+  }
+  await withImap(env, account, async (connection) => {
+    const target = await targetFolder(env, connection, account, folder)
+    await connection.select(target)
+    await connection.setSeen(uids, seen)
+  })
+}
+
+export async function markFolderSeen(
+  env: Env,
+  account: AccountRow,
+  folder: Folder,
+  seen: boolean,
+): Promise<void> {
+  await withImap(env, account, async (connection) => {
+    const target = await targetFolder(env, connection, account, folder)
+    await connection.select(target)
+    await connection.setFolderSeen(seen)
+  })
+}
+
 export async function appendToSent(
   env: Env,
   account: AccountRow,

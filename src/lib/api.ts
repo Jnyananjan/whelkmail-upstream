@@ -390,6 +390,20 @@ export const api = {
       body: JSON.stringify({ ids, action, target }),
     })
   },
+  messageSeen(
+    input:
+      | { ids: string[]; seen: boolean }
+      | { accountId: string; folder: Folder; seen: boolean },
+  ): Promise<{
+    ok: boolean
+    updated: number
+    errors: { ids: string[]; message: string }[]
+  }> {
+    return request('/api/messages/seen', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
   send(payload: SendPayload): Promise<{ ok: boolean; warning?: string; sentFolder?: string; undelivered?: string[] }> {
     return request('/api/messages/send', { method: 'POST', body: JSON.stringify(payload) })
   },
