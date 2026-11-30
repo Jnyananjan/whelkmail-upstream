@@ -35,8 +35,12 @@ import { indexMessageText } from './mail/search-text'
 import { isSchemaError } from './schema'
 import {
   advanceSyncWindow,
+  backfillRanges,
+  hasUidsAbove,
   isBackfillComplete,
   MAX_INDEXED_BODY_BYTES,
+  rewindBackfillWindow,
+  selectOlderUids,
   shouldResetOnUidValidity,
   shouldResumeBackfill,
   SNIPPET_BATCH,
@@ -450,17 +454,16 @@ async function backfillUids(
   limit: number,
 ): Promise<number[]> {
   if (minUid <= 1) {
-    return (await connection.fetchUidsBySequence(1, limit)).sort((left, right) => left - right)
+    return []
   }
-  const start = Math.max(1, minUid - BACKFILL_WINDOW)
-  let older = await connection.searchUids(`${start}:${minUid - 1}`)
-  if (older.length === 0) {
-    older = await connection.fetchUidsBySequence(1, limit)
+  for (const range of backfillRanges(minUid, BACKFILL_WINDOW)) {
+    const found = await connection.searchUids(range)
+    const older = selectOlderUids(found, minUid, limit)
+    if (older.length > 0) {
+      return older
+    }
   }
-  return older
-    .filter((uid) => uid < minUid)
-    .sort((left, right) => left - right)
-    .slice(-limit)
+  return []
 }
 
 /** How many mirrored messages get their forwarding headers read per chunk. */
@@ -1037,10 +1040,12 @@ async function runSyncChunkLocked(
     }
 
     if (backfillDone && shouldResumeBackfill(row, details.exists)) {
-      backfillDone = false
+      const resumed = rewindBackfillWindow({ maxUid, minUid })
       console.log(
-        `[sync] ${account.id}/${folder} resuming incomplete backfill mirror=${row?.synced ?? 0} total=${details.exists}`,
+        `[sync] ${account.id}/${folder} resuming incomplete backfill mirror=${row?.synced ?? 0} total=${details.exists} minUid=${minUid}->${resumed.minUid}`,
       )
+      minUid = resumed.minUid
+      backfillDone = false
     }
 
     let uidsToFetch: number[] = []
@@ -1339,7 +1344,9 @@ async function runSyncChunkLocked(
     let hasNew: boolean
     if (uidNext !== null) {
       hasNew =
-        uidNext > maxUid + 1 ? (await connection.searchUids(`${maxUid + 1}:*`)).length > 0 : false
+        uidNext > maxUid + 1
+          ? hasUidsAbove(await connection.searchUids(`${maxUid + 1}:*`), maxUid)
+          : false
     } else {
       hasNew = (await connection.searchAll()).some((uid) => uid > maxUid)
     }

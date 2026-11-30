@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   advanceSyncWindow,
+  backfillRanges,
+  hasUidsAbove,
   isBackfillComplete,
+  rewindBackfillWindow,
+  selectOlderUids,
   shouldResetOnUidValidity,
   shouldResumeBackfill,
 } from '../functions/_lib/sync-plan'
@@ -88,5 +92,53 @@ describe('backfill completion', () => {
 
   it('keeps the backfill open when the lowest UID cannot be read', () => {
     expect(isBackfillComplete({ exists: 400, minUid: 40, lowestUid: null })).toBe(false)
+  })
+})
+
+describe('sparse backfill ranges', () => {
+  it('widens downwards instead of jumping to the oldest messages', () => {
+    const ranges = backfillRanges(5000, 400)
+    expect(ranges[0]).toBe('4600:4999')
+    expect(ranges[ranges.length - 1]).toBe('1:4999')
+    expect(ranges.length).toBeGreaterThan(1)
+  })
+
+  it('does not widen past UID 1 and has no work at the top', () => {
+    expect(backfillRanges(1, 400)).toEqual([])
+    expect(backfillRanges(2, 400)).toEqual(['1:1'])
+  })
+
+  it('picks the newest older UIDs from a widened window', () => {
+    const found = [10, 900, 4200, 4999, 5000, 7000]
+    expect(selectOlderUids(found, 5000, 2)).toEqual([4200, 4999])
+  })
+})
+
+describe('new mail detection', () => {
+  it('ignores the highest UID that a `maxUid+1:*` search always returns', () => {
+    expect(hasUidsAbove([4999], 5000)).toBe(false)
+    expect(hasUidsAbove([5000], 5000)).toBe(false)
+  })
+
+  it('sees mail above the mirrored window', () => {
+    expect(hasUidsAbove([5000, 5001], 5000)).toBe(true)
+  })
+})
+
+describe('backfill rewind', () => {
+  it('restarts a torn mirror from the top of the window', () => {
+    expect(rewindBackfillWindow({ maxUid: 900, minUid: 100 })).toEqual({
+      maxUid: 900,
+      minUid: 900,
+    })
+  })
+
+  it('leaves single-message and already rewound windows alone', () => {
+    expect(rewindBackfillWindow({ maxUid: 900, minUid: 900 })).toEqual({
+      maxUid: 900,
+      minUid: 900,
+    })
+    expect(rewindBackfillWindow({ maxUid: 1, minUid: 1 })).toEqual({ maxUid: 1, minUid: 1 })
+    expect(rewindBackfillWindow({ maxUid: 0, minUid: 0 })).toEqual({ maxUid: 0, minUid: 0 })
   })
 })

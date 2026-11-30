@@ -88,6 +88,60 @@ export function isBackfillComplete(input: {
   return input.lowestUid !== null && input.lowestUid >= input.minUid
 }
 
+/**
+ * UID ranges to search for older mail, widening downwards until the top of the
+ * mailbox.
+ *
+ * A sparse mailbox can have no UID in the first window even though older mail
+ * exists further down. Falling back to a sequence FETCH would grab the oldest
+ * messages instead and jump over everything in between, so the range is widened
+ * until it finds a real neighbour or reaches UID 1.
+ */
+export function backfillRanges(minUid: number, window: number): string[] {
+  if (minUid <= 1) {
+    return []
+  }
+  const ranges: string[] = []
+  let span = Math.max(1, Math.min(window, minUid - 1))
+  for (;;) {
+    const start = Math.max(1, minUid - span)
+    ranges.push(`${start}:${minUid - 1}`)
+    if (start === 1) {
+      return ranges
+    }
+    span *= 4
+  }
+}
+
+/** The newest UIDs below the mirrored window, ascending. */
+export function selectOlderUids(uids: number[], minUid: number, limit: number): number[] {
+  return uids
+    .filter((uid) => uid < minUid)
+    .sort((left, right) => left - right)
+    .slice(-limit)
+}
+
+/**
+ * RFC 3501 6.4.8: a `UID SEARCH n:*` answer includes the highest existing UID
+ * even when it is lower than `n`. Counting the answer says "new mail" on every
+ * chunk once the newest messages have been deleted.
+ */
+export function hasUidsAbove(uids: number[], maxUid: number): boolean {
+  return uids.some((uid) => uid > maxUid)
+}
+
+/**
+ * A mirror whose backfill is marked done but holds fewer messages than the
+ * provider, with nothing older left to fetch, skipped mail inside the window it
+ * already walked. Move `minUid` back to the top so the next chunks refill it.
+ */
+export function rewindBackfillWindow(window: SyncWindow): SyncWindow {
+  if (window.maxUid <= 1 || window.maxUid <= window.minUid) {
+    return window
+  }
+  return { maxUid: window.maxUid, minUid: window.maxUid }
+}
+
 /** How many snippets the sync may enrich per chunk, per folder. */
 export const SNIPPET_BATCH = 4
 /** Bodies above this size are opened rarely enough to skip eager indexing. */
