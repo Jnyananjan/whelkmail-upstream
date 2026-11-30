@@ -8,6 +8,15 @@ describe('app version', () => {
     expect(APP_VERSION).toBe(pkg.version)
   })
 
+  it('matches package-lock.json', () => {
+    const lock = JSON.parse(readFileSync('package-lock.json', 'utf8')) as {
+      version: string
+      packages: Record<string, { version?: string }>
+    }
+    expect(APP_VERSION).toBe(lock.version)
+    expect(APP_VERSION).toBe(lock.packages['']?.version)
+  })
+
   it('is a semantic version', () => {
     expect(parseVersion(APP_VERSION)).not.toBeNull()
   })

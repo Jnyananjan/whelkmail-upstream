@@ -438,18 +438,6 @@ export class ImapConnection {
     return null
   }
 
-  async fetchUidsBySequence(start: number, end: number): Promise<number[]> {
-    const { parts } = await this.command(`FETCH ${start}:${end} (UID)`)
-    const uids: number[] = []
-    for (const part of parts) {
-      const match = part.line.match(/\bUID (\d+)/)
-      if (match) {
-        uids.push(Number(match[1]))
-      }
-    }
-    return uids
-  }
-
   async fetchFlags(uids: number[]): Promise<{ uid: number; flags: string[] }[]> {
     if (uids.length === 0) {
       return []
