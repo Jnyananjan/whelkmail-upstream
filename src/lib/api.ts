@@ -12,6 +12,7 @@ import type {
   DraftSavePayload,
   FilterInput,
   Folder,
+  FolderInfo,
   HealthStatus,
   Label,
   LabelInput,
@@ -303,6 +304,15 @@ export const api = {
   filters(): Promise<{ filters: MailFilter[] }> {
     return request('/api/filters')
   },
+  folders(accountId: string): Promise<{ folders: FolderInfo[] }> {
+    return request(`/api/folders?accountId=${encodeURIComponent(accountId)}`)
+  },
+  createFolder(accountId: string, name: string): Promise<{ ok: boolean; name: string }> {
+    return request('/api/folders', {
+      method: 'POST',
+      body: JSON.stringify({ accountId, name }),
+    })
+  },
   createFilter(input: FilterInput): Promise<{ filter: MailFilter }> {
     return request('/api/filters', { method: 'POST', body: JSON.stringify(input) })
   },
@@ -378,7 +388,7 @@ export const api = {
   messageAction(
     ids: string[],
     action: 'delete' | 'spam' | 'move',
-    target?: 'inbox' | 'spam' | 'trash',
+    target?: string,
   ): Promise<{
     ok: boolean
     moved: number

@@ -1,4 +1,5 @@
 import type { Folder, MailThread, MessageSummary } from '../../../shared/types'
+import { isFolderKey } from '../../../shared/folders'
 import {
   getAccountRow,
   idExclusionClause,
@@ -21,8 +22,6 @@ import {
   encodePageCursor,
 } from '../../../shared/paging'
 
-const THREAD_FOLDERS: Folder[] = ['inbox', 'sent', 'draft', 'spam']
-
 interface GroupRow {
   key: string
   last_at: string
@@ -31,10 +30,7 @@ interface GroupRow {
 }
 
 function parseFolder(value: string | null): Folder {
-  if (value === 'sent' || value === 'draft' || value === 'spam') {
-    return value
-  }
-  return 'inbox'
+  return isFolderKey(value) ? value : 'inbox'
 }
 
 /**
@@ -378,9 +374,6 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const accountId = url.searchParams.get('accountId') ?? 'all'
   const labelId = url.searchParams.get('labelId')
   const folder = parseFolder(url.searchParams.get('folder'))
-  if (!THREAD_FOLDERS.includes(folder)) {
-    return fail('Invalid folder', 400, undefined, 'folder_invalid')
-  }
   // A label view is a first-class view: it is grouped by conversation too, and
   // the row shows the whole thread like Gmail does.
   const scope: ThreadScope = labelId ? { kind: 'label', labelId } : { kind: 'folder', folder }

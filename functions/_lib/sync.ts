@@ -151,7 +151,12 @@ export async function getSyncStates(env: Env, accountId: string): Promise<Mailbo
     .bind(accountId)
     .all<SyncRow>()
   const byFolder = new Map(rows.results.map((row) => [row.folder, toSyncState(row)]))
-  return SYNC_FOLDERS.map((folder) => byFolder.get(folder) ?? emptyState(folder))
+  const standard = SYNC_FOLDERS.map((folder) => byFolder.get(folder) ?? emptyState(folder))
+  const custom = rows.results
+    .filter((row) => !SYNC_FOLDERS.includes(row.folder))
+    .map((row) => toSyncState(row))
+    .sort((left, right) => left.folder.localeCompare(right.folder))
+  return [...standard, ...custom]
 }
 
 export function imapMessageSummary(row: ImapMessageRow, account: AccountRow): MessageSummary {
@@ -952,7 +957,7 @@ export async function runSyncChunk(
   if (!lock) {
     console.log(`[sync] ${account.id}/${folder} skipped (lock held by another worker)`)
     const folders = await getSyncStates(env, account.id)
-    const current = folders.find((item) => item.folder === folder)
+    const current = await getSyncState(env, account.id, folder)
     // `locked` tells the caller "not mine, do not keep asking": the owner will
     // finish the chunk and the next list load resumes the chain.
     return {
@@ -1384,7 +1389,7 @@ async function runSyncChunkLocked(
   )
 
   const folders = await getSyncStates(env, account.id)
-  const current = folders.find((item) => item.folder === folder)
+  const current = await getSyncState(env, account.id, folder)
   return {
     folders,
     hasMore: current ? current.status === 'partial' : false,

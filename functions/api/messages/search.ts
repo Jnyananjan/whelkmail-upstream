@@ -1,4 +1,5 @@
 import type { Folder, MessageSummary } from '../../../shared/types'
+import { isFolderKey } from '../../../shared/folders'
 import { idExclusionClause } from '../../_lib/db'
 import {
   getAccountRow,
@@ -28,9 +29,7 @@ function likeNeedle(query: string): string {
 }
 
 function parseFolder(value: string | null): Folder | null {
-  return value === 'inbox' || value === 'sent' || value === 'draft' || value === 'spam'
-    ? value
-    : null
+  return isFolderKey(value) ? value : null
 }
 
 function pageClause(before: PageCursor | null): string {

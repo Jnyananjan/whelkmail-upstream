@@ -48,7 +48,7 @@ export async function loadRaw(
     if (cached) {
       const needsSeen =
         markRead &&
-        (imapId.folder === 'inbox' || imapId.folder === 'spam') &&
+        imapId.folder !== 'draft' &&
         (await markMirrorRead(env, id))
       return { bytes: cached, account, folder: imapId.folder, source: 'cache', needsSeen }
     }
@@ -69,7 +69,7 @@ export async function loadRaw(
           const bytes = new Uint8Array(await new Response(object.body).arrayBuffer())
           const needsSeen =
             markRead &&
-            (imapId.folder === 'inbox' || imapId.folder === 'spam') &&
+            imapId.folder !== 'draft' &&
             (await markMirrorRead(env, id))
           await putCachedBody(
             env,
@@ -85,7 +85,7 @@ export async function loadRaw(
       }
     }
     const bytes = await fetchMessage(env, account, imapId.folder, imapId.uid, markRead)
-    if (markRead && (imapId.folder === 'inbox' || imapId.folder === 'spam')) {
+    if (markRead && imapId.folder !== 'draft') {
       await markMirrorRead(env, id)
     }
     await putCachedBody(

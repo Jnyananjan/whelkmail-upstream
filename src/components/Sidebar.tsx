@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import {
   Cloud,
   FileText,
+  Folder as FolderIcon,
   HardDrive,
   Inbox,
   Pencil,
@@ -14,7 +15,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import type { Account, Folder, Label, LabelColor, LabelInput } from '../../shared/types'
+import type { Account, Folder, FolderInfo, Label, LabelColor, LabelInput } from '../../shared/types'
 import { useI18n } from '../i18n'
 import { LABEL_COLORS, cn, labelDot, labelStyle } from '../lib/utils'
 import { WhelkLogo } from './WhelkLogo'
@@ -25,11 +26,13 @@ interface SidebarProps {
   folder: Folder
   labels: Label[]
   selectedLabelId: string | null
+  folders?: FolderInfo[]
   mobileOpen: boolean
   onCompose: () => void
   onFolder: (folder: Folder) => void
   onSelectLabel: (id: string | null) => void
   onCreateLabel: (name: string, color: LabelColor) => Promise<Label | null>
+  onCreateFolder?: (name: string) => Promise<boolean>
   onUpdateLabel: (id: string, input: LabelInput) => Promise<Label | null>
   onDeleteLabel: (id: string) => void
   onSettings: () => void
@@ -44,11 +47,13 @@ export function Sidebar({
   folder,
   labels,
   selectedLabelId,
+  folders = [],
   mobileOpen,
   onCompose,
   onFolder,
   onSelectLabel,
   onCreateLabel,
+  onCreateFolder,
   onUpdateLabel,
   onDeleteLabel,
   onSettings,
@@ -65,6 +70,10 @@ export function Sidebar({
   const [editName, setEditName] = useState('')
   const [editColor, setEditColor] = useState<LabelColor>('blue')
   const [editBusy, setEditBusy] = useState(false)
+  const [showFolderCreate, setShowFolderCreate] = useState(false)
+  const [folderName, setFolderName] = useState('')
+  const [folderBusy, setFolderBusy] = useState(false)
+  const customFolders = folders.filter((item) => !item.special && item.selectable)
 
   async function create(event: FormEvent) {
     event.preventDefault()
@@ -77,6 +86,20 @@ export function Sidebar({
     if (created) {
       setName('')
       setShowCreate(false)
+    }
+  }
+
+  async function createFolder(event: FormEvent) {
+    event.preventDefault()
+    if (!folderName.trim() || folderBusy || !onCreateFolder) {
+      return
+    }
+    setFolderBusy(true)
+    const created = await onCreateFolder(folderName.trim())
+    setFolderBusy(false)
+    if (created) {
+      setFolderName('')
+      setShowFolderCreate(false)
     }
   }
 
@@ -252,6 +275,72 @@ export function Sidebar({
             {t('sidebar.addAccount')}
           </button>
         </nav>
+
+        {account?.kind === 'imap' ? (
+          <div className="mt-4 border-t border-line pt-3">
+            <div className="flex items-center justify-between px-4 pb-1">
+              <span className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                {t('sidebar.folders')}
+              </span>
+              {onCreateFolder ? (
+                <button
+                  type="button"
+                  onClick={() => setShowFolderCreate((current) => !current)}
+                  className="rounded-full p-1 text-muted hover:bg-slate-200/60"
+                  aria-label={t('folders.new')}
+                  title={t('folders.new')}
+                >
+                  <Plus size={15} />
+                </button>
+              ) : null}
+            </div>
+
+            {showFolderCreate ? (
+              <form
+                onSubmit={createFolder}
+                className="mb-2 rounded-xl border border-line bg-white p-2"
+              >
+                <input
+                  value={folderName}
+                  onChange={(event) => setFolderName(event.target.value)}
+                  placeholder={t('folders.name')}
+                  maxLength={255}
+                  autoFocus
+                  className="w-full rounded-lg border border-line px-2 py-1.5 text-xs outline-none focus:border-brand"
+                />
+                <button
+                  type="submit"
+                  disabled={folderBusy || !folderName.trim()}
+                  className="mt-2 w-full rounded-lg bg-slate-900 px-2 py-1.5 text-xs text-white hover:bg-slate-700 disabled:opacity-50"
+                >
+                  {folderBusy ? t('common.loading') : t('folders.create')}
+                </button>
+              </form>
+            ) : null}
+
+            <div className="flex flex-col gap-0.5">
+              {customFolders.length === 0 && !showFolderCreate ? (
+                <p className="px-4 py-1 text-[11px] text-muted">{t('folders.empty')}</p>
+              ) : null}
+              {customFolders.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => openFolder(item.key)}
+                  className={cn(
+                    'flex items-center gap-3 rounded-full px-4 py-2 text-left text-sm',
+                    view === 'mail' && folder === item.key && !selectedLabelId
+                      ? 'bg-brand-soft font-medium text-brand-strong'
+                      : 'text-slate-700 hover:bg-slate-200/60',
+                  )}
+                >
+                  <FolderIcon size={18} />
+                  <span className="truncate">{item.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         <div className="mt-4 border-t border-line pt-3">
           <div className="flex items-center justify-between px-4 pb-1">

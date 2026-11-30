@@ -13,7 +13,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import type { Folder, Label, MessageSummary } from '../../shared/types'
+import type { Folder, FolderInfo, Label, MessageSummary } from '../../shared/types'
+import { customFolderName } from '../../shared/folders'
 import { useI18n } from '../i18n'
 import { cn, formatDate, initials, labelStyle } from '../lib/utils'
 
@@ -42,7 +43,7 @@ function threadTitle(message: MessageSummary): string {
   )
   return senders.length > 0 ? senders.join(', ') : message.subject
 }
-type MoveTarget = 'inbox' | 'spam' | 'trash'
+type MoveTarget = string
 
 interface MailListProps {
   messages: MessageSummary[]
@@ -51,6 +52,7 @@ interface MailListProps {
   loading: boolean
   syncing?: boolean
   folder: Folder
+  folders?: FolderInfo[]
   labelName?: string | null
   titleOverride?: string | null
   showFolder?: boolean
@@ -176,11 +178,11 @@ function useIsMobile(): boolean {
 }
 
 function primaryLabel(message: MessageSummary, fallback: string): string {
-  if (message.folder === 'inbox' || message.folder === 'spam') {
-    return message.from.name ?? message.from.email ?? fallback
+  if (message.folder === 'sent' || message.folder === 'draft') {
+    const recipients = message.to.map((item) => item.name ?? item.email).join(', ')
+    return recipients || fallback
   }
-  const recipients = message.to.map((item) => item.name ?? item.email).join(', ')
-  return recipients || fallback
+  return message.from.name ?? message.from.email ?? fallback
 }
 
 function folderName(folder: Folder, t: (key: string) => string): string {
@@ -190,7 +192,9 @@ function folderName(folder: Folder, t: (key: string) => string): string {
       ? t('list.sent')
       : folder === 'spam'
         ? t('list.spam')
-        : t('list.drafts')
+        : folder === 'draft'
+          ? t('list.drafts')
+          : (customFolderName(folder) ?? folder)
 }
 
 export function MailList({
@@ -200,6 +204,7 @@ export function MailList({
   loading,
   syncing = false,
   folder,
+  folders = [],
   labelName,
   titleOverride,
   showFolder = false,
@@ -232,7 +237,9 @@ export function MailList({
         ? t('list.emptySent')
         : folder === 'spam'
           ? t('list.emptySpam')
-          : t('list.emptyDrafts')
+          : folder === 'draft'
+            ? t('list.emptyDrafts')
+            : t('list.emptyFolder')
   const emptyHint = labelName
     ? t('list.emptyLabelHint')
     : folder === 'inbox'
@@ -241,7 +248,12 @@ export function MailList({
         ? t('list.emptySentHint')
         : folder === 'spam'
           ? t('list.emptySpamHint')
-          : t('list.emptyDraftsHint')
+          : folder === 'draft'
+            ? t('list.emptyDraftsHint')
+            : t('list.emptyFolderHint')
+  const customMoveFolders = folders.filter(
+    (item) => !item.special && item.selectable && item.key !== folder,
+  )
   const fallback = t('list.noRecipients')
   const selectedSet = new Set(selectedIds)
   const allIds = messages.map((message) => message.id)
@@ -523,6 +535,11 @@ export function MailList({
                     <option value="inbox">{t('list.moveInbox')}</option>
                     <option value="spam">{t('list.moveSpam')}</option>
                     <option value="trash">{t('list.moveTrash')}</option>
+                    {customMoveFolders.map((item) => (
+                      <option key={item.key} value={item.key}>
+                        {item.name}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </div>
@@ -708,9 +725,9 @@ export function MailList({
                       >
                         {(message.threadCount ?? 0) > 1
                           ? threadLabel(message)
-                          : message.folder === 'inbox' || message.folder === 'spam'
-                            ? label
-                            : t('list.to', { value: label })}
+                          : message.folder === 'sent' || message.folder === 'draft'
+                            ? t('list.to', { value: label })
+                            : label}
                       </p>
                       {(message.threadCount ?? 0) > 1 ? (
                         <span className="shrink-0 text-xs text-muted">{message.threadCount}</span>

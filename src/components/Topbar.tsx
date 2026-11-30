@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Loader2, LogOut, Menu, Search, UserRound } from 'lucide-react'
-import type { Account, SearchScope } from '../../shared/types'
+import type { Account, FolderInfo, SearchScope } from '../../shared/types'
 import { useI18n } from '../i18n'
 import { cn } from '../lib/utils'
 
@@ -9,6 +9,7 @@ interface TopbarProps {
   selectedAccountId: string
   query: string
   scope: SearchScope
+  folders?: FolderInfo[]
   searching?: boolean
   onSelectAccount: (id: string) => void
   onQuery: (value: string) => void
@@ -22,6 +23,7 @@ export function Topbar({
   selectedAccountId,
   query,
   scope,
+  folders = [],
   searching = false,
   onSelectAccount,
   onQuery,
@@ -93,6 +95,13 @@ export function Topbar({
             <option value="sent">{t('search.scopeSent')}</option>
             <option value="draft">{t('search.scopeDrafts')}</option>
             <option value="spam">{t('search.scopeSpam')}</option>
+            {folders
+              .filter((item) => !item.special && item.selectable)
+              .map((item) => (
+                <option key={item.key} value={item.key}>
+                  {item.name}
+                </option>
+              ))}
           </select>
         ) : null}
       </div>

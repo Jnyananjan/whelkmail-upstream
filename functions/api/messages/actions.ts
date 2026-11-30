@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Folder } from '../../../shared/types'
+import { isFolderKey } from '../../../shared/folders'
 import { getAccountRow, type AccountRow } from '../../_lib/db'
 import type { Env } from '../../_lib/env'
 import { fail, json, readJson } from '../../_lib/http'
@@ -12,7 +13,7 @@ import { queueSync } from '../../_lib/sync'
 const actionSchema = z.object({
   ids: z.array(z.string().min(1)).min(1).max(200),
   action: z.enum(['delete', 'spam', 'move']),
-  target: z.enum(['inbox', 'spam', 'trash']).optional(),
+  target: z.string().refine(isFolderKey, 'Invalid target folder').optional(),
 })
 
 interface ImapGroup {
@@ -177,7 +178,7 @@ async function runActions(context: Parameters<PagesFunction<Env>>[0]): Promise<R
     )
   }
   const { ids, action } = parsed.data
-  const target: 'inbox' | 'spam' | 'trash' =
+  const target: string =
     action === 'delete' ? 'trash' : action === 'spam' ? 'spam' : (parsed.data.target ?? 'inbox')
 
   const groups = new Map<string, ImapGroup>()
@@ -238,6 +239,10 @@ async function runActions(context: Parameters<PagesFunction<Env>>[0]): Promise<R
         await queue(account, 'inbox')
       } else if (target === 'spam' && group.folder !== 'spam') {
         await queue(account, 'spam')
+      } else if (target !== 'trash' && target !== group.folder) {
+        // A custom destination keeps its own mirror: fetch the moved mail now
+        // instead of waiting for the folder's next list load.
+        await queue(account, target)
       }
       await queue(account, group.folder)
       moved += group.ids.length
@@ -254,8 +259,13 @@ async function runActions(context: Parameters<PagesFunction<Env>>[0]): Promise<R
       moved += await deleteRelayMessages(context.env, relayIds, errors, (promise) =>
         context.waitUntil(promise),
       )
-    } else {
+    } else if (target === 'inbox' || target === 'spam' || target === 'trash') {
       moved += await moveRelayMessages(context.env, relayIds, target, errors, queue)
+    } else {
+      errors.push({
+        ids: relayIds,
+        message: 'Moving to a custom folder is not supported for send-only accounts',
+      })
     }
   }
 

@@ -24,6 +24,7 @@ import * as driveStart from '../functions/api/drive/oauth/start'
 import * as filters from '../functions/api/filters/index'
 import * as filtersApply from '../functions/api/filters/apply'
 import * as filter from '../functions/api/filters/[id]'
+import * as folders from '../functions/api/folders/index'
 import * as googleCallback from '../functions/api/google/oauth/callback'
 import * as googleStart from '../functions/api/google/oauth/start'
 import * as labels from '../functions/api/labels/index'
@@ -99,6 +100,8 @@ export const routes: RouteEntry[] = [
   route('/api/filters', filters),
   route('/api/filters/apply', filtersApply),
   route('/api/filters/:id', filter),
+
+  route('/api/folders', folders),
 
   route('/api/google/oauth/callback', googleCallback),
   route('/api/google/oauth/start', googleStart),

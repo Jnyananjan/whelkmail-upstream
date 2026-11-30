@@ -11,6 +11,7 @@ import { fail, json } from '../../_lib/http'
 import type { ImapHeader } from '../../_lib/imap/client'
 import { applyFilters } from '../../_lib/filters'
 import { listFolder, listFolderByUids } from '../../_lib/mail/imap'
+import { isFolderKey } from '../../../shared/folders'
 import { imapMessageId, parseImapMessageId, parseRelayMessageId } from '../../_lib/mail/ids'
 import { aliasAddresses, dateOf, parseHeaders, toMailbox, toMailboxes } from '../../_lib/mail/parse'
 import { relayDraftMirrorIds, relaySentMirrorIds } from '../../_lib/mail/relay-target'
@@ -304,14 +305,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   const labelId = url.searchParams.get('labelId')
   const before = decodePageCursor(url.searchParams.get('before'))
   const limit = clampPageSize(Number(url.searchParams.get('limit') ?? ''))
-  const folder: Folder =
-    folderParam === 'sent'
-      ? 'sent'
-      : folderParam === 'draft'
-        ? 'draft'
-        : folderParam === 'spam'
-          ? 'spam'
-          : 'inbox'
+  const folder: Folder = isFolderKey(folderParam) ? folderParam : 'inbox'
 
   let accounts: AccountRow[]
   if (accountId === 'all') {
