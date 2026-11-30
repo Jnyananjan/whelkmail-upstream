@@ -31,32 +31,38 @@ function dictionaryKeys(block: string): Set<string> {
   return new Set([...block.matchAll(/^\s*'([a-zA-Z0-9_.]+)':/gm)].map((match) => match[1]))
 }
 
-function dictionaries(): { en: Set<string>; it: Set<string> } {
+function dictionaries(): { en: Set<string>; it: Set<string>; ptBR: Set<string> } {
   const source = readFileSync(I18N_FILE, 'utf8')
   const enStart = source.indexOf('const en: Record<string, string> = {')
   const itStart = source.indexOf('const it: Record<string, string> = {')
+  const ptStart = source.indexOf('const ptBR: Record<string, string> = {')
   const tail = source.indexOf('const messages: Record')
   expect(enStart).toBeGreaterThan(0)
   expect(itStart).toBeGreaterThan(enStart)
+  expect(ptStart).toBeGreaterThan(itStart)
   return {
     en: dictionaryKeys(source.slice(enStart, itStart)),
-    it: dictionaryKeys(source.slice(itStart, tail)),
+    it: dictionaryKeys(source.slice(itStart, ptStart)),
+    ptBR: dictionaryKeys(source.slice(ptStart, tail)),
   }
 }
 
 describe('i18n dictionaries', () => {
   it('translate every key the app asks for', () => {
     const used = usedKeys()
-    const { en, it } = dictionaries()
+    const { en, it, ptBR } = dictionaries()
     expect(used.size).toBeGreaterThan(100)
     // A missing entry renders the raw key ("settings.threads") in the UI.
     expect([...used].filter((key) => !en.has(key))).toEqual([])
     expect([...used].filter((key) => !it.has(key))).toEqual([])
+    expect([...used].filter((key) => !ptBR.has(key))).toEqual([])
   })
 
-  it('keep the two languages in step', () => {
-    const { en, it } = dictionaries()
+  it('keep all languages in step', () => {
+    const { en, it, ptBR } = dictionaries()
     expect([...en].filter((key) => !it.has(key))).toEqual([])
     expect([...it].filter((key) => !en.has(key))).toEqual([])
+    expect([...en].filter((key) => !ptBR.has(key))).toEqual([])
+    expect([...ptBR].filter((key) => !en.has(key))).toEqual([])
   })
 })
