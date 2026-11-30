@@ -260,6 +260,11 @@ export function MailList({
   const allSelected = allIds.length > 0 && allIds.every((id) => selectedSet.has(id))
   const someSelected = allIds.some((id) => selectedSet.has(id))
   const selectedCount = selectedIds.length
+  const selectedMessages = messages.filter((message) => selectedSet.has(message.id))
+  const selectedAllRead =
+    selectedMessages.length > 0 && selectedMessages.every((message) => !message.unread)
+  const selectedAllUnread =
+    selectedMessages.length > 0 && selectedMessages.every((message) => message.unread)
   const canSelect = Boolean(onToggleSelect && onToggleSelectAll)
   const showToolbar = canSelect && (selectedCount > 0 || (isMobile && selectMode))
   const rightAction =
@@ -472,29 +477,29 @@ export function MailList({
             </span>
             {selectedCount > 0 ? (
               <div className="ml-auto flex items-center gap-1">
-                {onSeen ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() => onSeen(true)}
-                      className="rounded p-1.5 text-muted hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
-                      aria-label={t('list.markRead')}
-                      title={t('list.markRead')}
-                    >
-                      <MailCheck size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() => onSeen(false)}
-                      className="rounded p-1.5 text-muted hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
-                      aria-label={t('list.markUnread')}
-                      title={t('list.markUnread')}
-                    >
-                      <Mail size={16} />
-                    </button>
-                  </>
+                {onSeen && !selectedAllRead ? (
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() => onSeen(true)}
+                    className="rounded p-1.5 text-muted hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+                    aria-label={t('list.markRead')}
+                    title={t('list.markRead')}
+                  >
+                    <MailCheck size={16} />
+                  </button>
+                ) : null}
+                {onSeen && !selectedAllUnread ? (
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() => onSeen(false)}
+                    className="rounded p-1.5 text-muted hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+                    aria-label={t('list.markUnread')}
+                    title={t('list.markUnread')}
+                  >
+                    <Mail size={16} />
+                  </button>
                 ) : null}
                 <button
                   type="button"

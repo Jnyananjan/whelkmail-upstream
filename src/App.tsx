@@ -314,6 +314,13 @@ export default function App() {
         }
       }
     : undefined
+  const markDetailRead = canMarkDetailSeen
+    ? () => {
+        if (detail) {
+          void runSeenAction([detail.id], true)
+        }
+      }
+    : undefined
   const detailFolders = detail
     ? (foldersByAccount.find((group) => group.account.id === detail.accountId)?.folders ?? [])
     : []
@@ -2282,6 +2289,7 @@ export default function App() {
                       detail.folder === 'spam' ? 'inbox' : undefined,
                     )
                   }}
+                  onMarkRead={markDetailRead}
                   onMarkUnread={markDetailUnread}
                   folders={detailFolders}
                   onMove={moveDetail}
@@ -2330,6 +2338,7 @@ export default function App() {
                     detail.folder === 'spam' ? 'inbox' : undefined,
                   )
                 }}
+                onMarkRead={markDetailRead}
                 onMarkUnread={markDetailUnread}
                 folders={detailFolders}
                 onMove={moveDetail}

@@ -7,6 +7,7 @@ import {
   FileText,
   FolderInput,
   Mail,
+  MailCheck,
   Palette,
   Reply,
   ReplyAll,
@@ -46,6 +47,7 @@ interface ReadingPaneProps {
   onSetLabels: (labelIds: string[]) => void
   onDelete?: () => void
   onToggleSpam?: () => void
+  onMarkRead?: () => void
   onMarkUnread?: () => void
   folders?: FolderInfo[]
   onMove?: (target: string) => void
@@ -153,6 +155,7 @@ export function ReadingPane({
   onSetLabels,
   onDelete,
   onToggleSpam,
+  onMarkRead,
   onMarkUnread,
   folders = [],
   onMove,
@@ -283,7 +286,13 @@ export function ReadingPane({
             {message.folder === 'spam' ? <ShieldCheck size={17} /> : <ShieldAlert size={17} />}
           </ToolbarButton>
         ) : null}
-        {onMarkUnread ? (
+        {message.unread ? (
+          onMarkRead ? (
+            <ToolbarButton label={t('reading.markRead')} onClick={onMarkRead} disabled={actionBusy}>
+              <MailCheck size={17} />
+            </ToolbarButton>
+          ) : null
+        ) : onMarkUnread ? (
           <ToolbarButton label={t('reading.markUnread')} onClick={onMarkUnread} disabled={actionBusy}>
             <Mail size={17} />
           </ToolbarButton>
