@@ -39,7 +39,7 @@ function issueUrl(verdict: ForwarderVerdict, version: string): string {
   const cell = (text: string) => text.replace(/\|/g, '\\|')
   const check = `\`${failure.check}\`${failure.detail ? ` (${cell(failure.detail)})` : ''}`
   const intro = [
-    `WhelkMail couldn't verify a message forwarded by ${name}, so it didn't reply from the forwarding address.`,
+    `WhelkMail couldn't verify a message forwarded by ${name}, so it ignored the message's forwarding headers when choosing the reply address.`,
     '',
     '| WhelkMail | Forwarder | Receiving server | Failed check |',
     '|---|---|---|---|',
@@ -59,8 +59,9 @@ function issueUrl(verdict: ForwarderVerdict, version: string): string {
 
 /**
  * Shown on a message whose forwarding headers a forwarder's checks rejected,
- * so the reply doesn't use the forwarding address. It explains why, and lets
- * the user copy a masked report or open a prefilled issue. There's no way to
+ * so they weren't used to choose the reply address (To/Cc still may be). It
+ * explains why, and lets the user copy a masked report or open a prefilled
+ * issue. There's no way to
  * trust the message anyway: a forged message fails the same checks.
  */
 export function ForwardingNotice({ verdicts }: { verdicts: ForwarderVerdict[] }) {

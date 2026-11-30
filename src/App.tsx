@@ -1197,7 +1197,7 @@ export default function App() {
   /**
    * Failed forwarder checks worth a notice on `message`: those that dropped a
    * forwarding address on the domain of one of the user's accounts, so the
-   * reply couldn't use it.
+   * forwarding headers couldn't choose the reply address.
    */
   function forwardingFailuresFor(message: MessageDetail | null) {
     if (!message || message.folder === 'sent') {
