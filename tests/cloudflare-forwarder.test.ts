@@ -246,7 +246,7 @@ describe('failure report', () => {
       hop: 'Received: from i-ba.cloudflare-email.net (mail.attacker.example. [198.51.100.7]) by mx.google.com with ESMTPS id c; date',
     })
     expect(check).toBe('hop')
-    expect(detail).toBe('mail.attacker.example [ipv4]')
+    expect(detail).toMatch(/^mail\.domain\d+\.example \[ipv4\]$/)
     expect(report).not.toContain('198.51.100.7')
     expect(report).toContain('(104.30.16.106)')
   })

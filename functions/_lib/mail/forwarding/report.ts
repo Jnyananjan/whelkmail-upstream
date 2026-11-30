@@ -49,6 +49,17 @@ const PROVIDER_DOMAINS = [
   'ikmail.com',
 ]
 
+/**
+ * `text` without signature values, which are long and of no use in a report,
+ * or delivery ids, which pin down the exact message and say nothing about the
+ * checks.
+ */
+const cutValues = (text: string): string =>
+  text
+    .replace(/(^|[\s;])(bh?)=[^;]*/g, '$1$2=…')
+    .replace(/\bheader\.b=(?:"[^"]*"|[^\s;]+)/gi, 'header.b=…')
+    .replace(/\bid\s+[^\s;()]+/g, 'id …')
+
 /** Local parts that say nothing about the user. */
 const PUBLIC_LOCAL_PARTS = new Set(['postmaster', 'mailer-daemon'])
 
@@ -70,14 +81,21 @@ function registeredDomain(domain: string): string {
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-// An address, with the characters a local part may hold. A property key in
-// front of it (`smtp.mailfrom=`, `header.i=`) is split off before masking.
-const ADDRESS = /([A-Za-z0-9._%+=!#$&'*/?^`{|}~-]*)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g
-const PROPERTY_KEY = /^(?:[a-z0-9_-]+\.)?[a-z0-9_.-]+=/i
-// Domains named on their own: DKIM `d=`, and properties of results.
-const DOMAIN_PROPERTY = /\b(?:d|header\.d|header\.from|spfdomain|dkdomain|fromdomain)=([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/gi
+// An address: a quoted local part (escapes included) or the characters an
+// unquoted one may hold, starting where the local part does, so long tokens
+// stay linear. An authentication property in front of it
+// (`smtp.mailfrom=`, `header.i=`) is split off before masking.
+const ADDRESS = /(?<![A-Za-z0-9._%+=!#$&'*/?^`{|}~-])("(?:[^"\\]|\\.)*"|[A-Za-z0-9._%+=!#$&'*/?^`{|}~-]*)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g
+const PROPERTY_KEY = /^(?:smtp|header|body|policy)\.[a-z0-9_-]+=/i
+// Domains named on their own: DKIM `d=`, and properties of results, quoted or
+// not, with or without spaces around `=`.
+const DOMAIN_PROPERTY = /\b(?:d|header\.d|header\.from|spfdomain|dkdomain|fromdomain)\s*=\s*"?([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/gi
+// Host names anywhere else: `Received` hosts, authserv-ids, details. Not a
+// property key (`header.i=`), and the last label must be letters.
+const HOST_NAME = /(?<![\w.@-])((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,63})(?![\w-]|\.[\w-]|\s*=)/g
 const IPV4 = /(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.])/g
 const IPV6 = /(?<![\w:.])(?:[0-9a-f]{0,4}:){2,7}(?:[0-9a-f]{1,4}|\d{1,3}(?:\.\d{1,3}){3})?(?![\w:])/gi
+const IPV6_LITERAL = /\bIPv6:((?:[0-9a-f]{0,4}:){2,7}(?:[0-9a-f]{1,4}|\d{1,3}(?:\.\d{1,3}){3})?)(?![\w:])/gi
 
 class Masker {
   private readonly domains = new Map<string, string>()
@@ -97,6 +115,9 @@ class Masker {
       for (const [, domain] of text.matchAll(DOMAIN_PROPERTY)) {
         this.learnDomain(domain)
       }
+      for (const [, host] of text.matchAll(HOST_NAME)) {
+        this.learnDomain(host)
+      }
     }
   }
 
@@ -113,11 +134,6 @@ class Masker {
 
   mask(text: string): string {
     let masked = text
-      // Signature values: long, and of no use in a report.
-      .replace(/(^|[\s;])(bh?)=[^;]*/g, '$1$2=…')
-      .replace(/\bheader\.b=(?:"[^"]*"|[^\s;]+)/gi, 'header.b=…')
-      // Delivery ids: they pin down the exact message and say nothing about the checks.
-      .replace(/\bid\s+[^\s;()]+/g, 'id …')
     // Longest first, so a domain inside another is handled with it.
     for (const [domain, placeholder] of [...this.domains].sort(([a], [b]) => b.length - a.length)) {
       masked = masked.replace(new RegExp(`(?<![A-Za-z0-9-])${escape(domain)}(?![A-Za-z0-9-])`, 'gi'), placeholder)
@@ -127,6 +143,7 @@ class Masker {
       return `${key}${this.maskLocal(local.slice(key.length))}@${domain}`
     })
     return masked
+      .replace(IPV6_LITERAL, (literal, ip: string) => (!isIpAddress(ip) || this.keepIp(ip) ? literal : 'IPv6:ipv6'))
       .replace(IPV4, (ip) => (!isIpAddress(ip) || this.keepIp(ip) ? ip : 'ipv4'))
       .replace(IPV6, (ip) => (!isIpAddress(ip) || this.keepIp(ip) ? ip : 'ipv6'))
   }
@@ -184,7 +201,7 @@ export function failureReport({
   keepIp: (ip: string) => boolean
 }): FailureReport {
   const lines = reportedHeaders(headers, hop).map(
-    (header) => `${header.originalKey ?? header.key}: ${header.value.replace(/\s+/g, ' ').trim()}`,
+    (header) => `${header.originalKey ?? header.key}: ${cutValues(header.value.replace(/\s+/g, ' ').trim())}`,
   )
   const masker = new Masker(keepIp)
   masker.learn([...lines, detail ?? ''])

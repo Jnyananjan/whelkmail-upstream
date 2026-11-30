@@ -1,0 +1,81 @@
+import type { Header } from 'postal-mime'
+import { describe, expect, it } from 'vitest'
+import { inRange } from '../functions/_lib/mail/forwarding/ip'
+import { failureReport } from '../functions/_lib/mail/forwarding/report'
+
+const header = (line: string): Header => {
+  const at = line.indexOf(':')
+  const originalKey = line.slice(0, at)
+  return { key: originalKey.toLowerCase(), originalKey, value: line.slice(at + 1).trim() }
+}
+
+// Without a hop, the report covers the top of the message down to its third Received.
+const report = (lines: string[], detail: string | null = null) =>
+  failureReport({
+    headers: lines.map(header),
+    hop: null,
+    detail,
+    keepIp: (ip) => inRange(ip, '104.30.0.0/19') || inRange(ip, '2405:8100:c000::/38'),
+  })
+
+describe('failureReport masking', () => {
+  it('masks quoted local parts, escapes included', () => {
+    const { report: text } = report(['Return-Path: <"Alice Smith"@private.example>', 'X-Forwarded-For: "a\\"b c"@private.example me@gmail.com'])
+    expect(text).not.toMatch(/Alice|Smith|a\\"b|private/)
+    expect(text).toMatch(/^Return-Path: <user\d+@domain\d+\.example>$/m)
+  })
+
+  it('masks the whole local part of a bare address with an equals sign', () => {
+    const { report: text } = report([
+      'X-Forwarded-For: alice=notifications@private.example me@gmail.com',
+      'Authentication-Results: mx.google.com; spf=pass smtp.mailfrom=bounce@private.example',
+    ])
+    expect(text).not.toMatch(/alice|notifications|bounce/)
+    expect(text).toMatch(/smtp\.mailfrom=user\d+@domain\d+\.example/)
+  })
+
+  it('finds domains in quoted properties and around spaced assignments', () => {
+    const { report: text } = report(['Authentication-Results: mx.google.com; dkim=pass header.d="private.example"; dmarc=pass header.from = secret.example'])
+    expect(text).not.toMatch(/private|secret/)
+    expect(text).toContain('header.d="domain')
+  })
+
+  it('masks host names and authserv-ids on domains no address names', () => {
+    const { detail, report: text } = report(
+      [
+        'Received: from mail.private.example (mail.private.example. [192.0.2.1]) by mx.selfhosted.example with ESMTPS id 1; date',
+        'Authentication-Results: mx.selfhosted.example; spf=pass smtp.helo=mail.private.example',
+      ],
+      'mail.private.example [192.0.2.1]',
+    )
+    expect(text).not.toMatch(/private|selfhosted|192\.0\.2\.1/)
+    expect(text).toMatch(/^Authentication-Results: mx\.domain\d+\.example; spf=pass smtp\.helo=mail\.domain\d+\.example$/m)
+    expect(detail).toMatch(/^mail\.domain\d+\.example \[ipv4\]$/)
+  })
+
+  it('keeps providers, property keys and Cloudflare addresses readable', () => {
+    const { report: text } = report([
+      'Received: from i-ba.cloudflare-email.net (i-ba.cloudflare-email.net. [104.30.8.10]) by mx.google.com with ESMTPS id 1; date',
+      'Authentication-Results: mx.google.com; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1',
+    ])
+    expect(text).toContain('from i-ba.cloudflare-email.net (i-ba.cloudflare-email.net. [104.30.8.10]) by mx.google.com')
+    expect(text).toContain('dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1')
+  })
+
+  it('masks IPv6 literals outside the ranges, after the IPv6: prefix too', () => {
+    const { report: text } = report([
+      'Received: from a.example ([IPv6:2001:db8::1234]) by mx.google.com with ESMTPS id 1; date',
+      'Received: from b.cloudflare-email.net ([IPv6:2405:8100:c000::1]) by mx.google.com with ESMTPS id 2; date',
+    ])
+    expect(text).not.toContain('2001:db8')
+    expect(text).toContain('[IPv6:ipv6]')
+    expect(text).toContain('[IPv6:2405:8100:c000::1]')
+  })
+
+  it('stays fast on long tokens', () => {
+    const long = `${'a1-'.repeat(4000)}x`
+    const started = Date.now()
+    report([`Received: from ${long} (${long}.example [192.0.2.1]) by mx.google.com with ESMTPS id 1; date`, `X-Forwarded-For: ${long}@${long}.example`])
+    expect(Date.now() - started).toBeLessThan(1000)
+  })
+})
