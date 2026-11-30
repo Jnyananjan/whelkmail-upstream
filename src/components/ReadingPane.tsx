@@ -103,7 +103,7 @@ function emailDocument(
       ? 'blockquote,.gmail_quote,#divRplyFwdMsg,.moz-cite-prefix{display:none!important}'
       : '',
   ].join('')
-  const colorScheme = dark ? '<meta name="color-scheme" content="dark">' : ''
+  const colorScheme = `<meta name="color-scheme" content="${dark ? 'dark' : 'only light'}">`
   return `<!doctype html><html><head><meta charset="utf-8">${colorScheme}<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${imgSrc}; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'; media-src 'none';"><style>${style}</style></head><body>${clean}</body></html>`
 }
 

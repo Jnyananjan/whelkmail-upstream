@@ -53,7 +53,9 @@ function applyTheme(resolved: ResolvedTheme): void {
     return
   }
   document.documentElement.classList.toggle('dark', resolved === 'dark')
-  document.documentElement.style.colorScheme = resolved
+  // 'only light' stops browsers that darken pages themselves (DuckDuckGo on
+  // Android with the system set to dark) from darkening the light theme.
+  document.documentElement.style.colorScheme = resolved === 'dark' ? 'dark' : 'only light'
   const meta = document.querySelector('meta[name="theme-color"]')
   meta?.setAttribute('content', THEME_COLORS[resolved])
 }

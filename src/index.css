@@ -16,6 +16,13 @@ body,
   height: 100%;
 }
 
+/* The light theme is light only. Without this, browsers that darken pages
+ * themselves (DuckDuckGo on Android with the system set to dark) darken it.
+ * html.dark below switches to the dark scheme. */
+html {
+  color-scheme: only light;
+}
+
 body {
   margin: 0;
   background-color: var(--color-canvas);
