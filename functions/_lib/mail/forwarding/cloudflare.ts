@@ -1,6 +1,6 @@
 import { domainOf } from '../../../../shared/from-address'
 import { type AuthResult, type AuthResults, dkimDomain, parseReceived } from './headers'
-import type { Forwarder, ForwarderContext, ForwarderRecord, ReceivingHop } from './index'
+import type { Forwarder, ForwarderContext, ForwarderFailed, ForwarderRecord, ReceivingHop } from './index'
 import { inRange } from './ip'
 
 /**
@@ -95,29 +95,43 @@ function zoneOf(authResults: AuthResults): string | null {
  * - Cloudflare's signatures as the zone and as Email Routing passed;
  * - the first `Received` below the hop is Email Routing's, and its `for`
  *   address is the alias.
+ *
+ * Otherwise returns the first check that failed (`hop`, `verdict`, `spf`,
+ * `zone-signature`, `forwarder-signature`, `routing-received`, `alias`).
  */
-function validate({ headers, hop }: ForwarderContext & { hop: ReceivingHop }): ForwarderRecord | null {
-  if (!inCloudflareRange(hop.received.ip) || !isRoutingHost(hop.received.host) || !hop.authResults) {
-    return null
+function validate({ headers, hop }: ForwarderContext & { hop: ReceivingHop }): ForwarderRecord | ForwarderFailed {
+  const { host, ip } = hop.received
+  if (!inCloudflareRange(ip) || !isRoutingHost(host)) {
+    return { failed: 'hop', detail: `${host ?? 'unknown'} [${ip ?? 'unknown'}]` }
+  }
+  if (!hop.authResults) {
+    return { failed: 'verdict' }
   }
   const zone = zoneOf(hop.authResults)
   if (!zone) {
-    return null
+    const spf = hop.authResults.results.find((result) => result.method === 'spf')
+    return { failed: 'spf', detail: spf ? `spf=${spf.result}` : 'no spf result' }
   }
   const signedAs = (domains: string[]) =>
     hop.authResults!.results.some((result) => {
       const domain = dkimDomain(result)
       return cloudflareSigned(result) && domain !== null && domains.includes(domain)
     })
-  if (!signedAs([zone]) || !signedAs(ROUTING_DKIM_DOMAINS)) {
-    return null
+  if (!signedAs([zone])) {
+    return { failed: 'zone-signature' }
+  }
+  if (!signedAs(ROUTING_DKIM_DOMAINS)) {
+    return { failed: 'forwarder-signature' }
   }
   const below = headers.slice(hop.index + 1).find((header) => header.key === 'received')
   const routing = below ? parseReceived(below.value) : null
-  if (routing?.by !== ROUTING_BY || !routing.for) {
-    return null
+  if (routing?.by !== ROUTING_BY) {
+    return { failed: 'routing-received', detail: routing ? `by ${routing.by ?? 'unknown'}` : 'none below the hop' }
+  }
+  if (!routing.for) {
+    return { failed: 'alias' }
   }
   return { alias: routing.for, domain: zone }
 }
 
-export const cloudflare: Forwarder = { id: 'cloudflare', identify, validate }
+export const cloudflare: Forwarder = { id: 'cloudflare', ranges: CLOUDFLARE_RANGES, identify, validate }

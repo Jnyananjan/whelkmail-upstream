@@ -52,7 +52,8 @@ const otherZone = () =>
   })
 
 const record = (alias: string, domain = 'mydomain.example') => [{ forwarder: 'cloudflare', scope: null, record: { alias, domain } }]
-const failed = [{ forwarder: 'cloudflare', scope: null, record: null }]
+const failed = [expect.objectContaining({ forwarder: 'cloudflare', scope: null, record: null })]
+const failedCheck = (check: string) => [expect.objectContaining({ forwarder: 'cloudflare', scope: null, record: null, failure: expect.objectContaining({ check }) })]
 
 describe('Cloudflare Email Routing forwarder', () => {
   it('validates a genuine forward', async () => {
@@ -115,29 +116,29 @@ describe('Cloudflare Email Routing forwarder', () => {
   })
 
   describe('fails closed', () => {
-    it.each<[string, Forward]>([
-      ['a hop outside Cloudflare’s range', { hop: 'Received: from i-ba.cloudflare-email.net (i-ba.cloudflare-email.net. [198.51.100.7]) by mx.google.com with ESMTPS id c; date' }],
-      ['a hop from Email Sending', { hop: 'Received: from i-ba.cloudflare-email.net (bg-bag.cloudflare-smtp.net. [104.30.16.106]) by mx.google.com with ESMTPS id c; date' }],
-      ['a hop with no reverse DNS name', { hop: 'Received: from i-ba.cloudflare-email.net (unknown [104.30.8.10]) by mx.google.com with ESMTPS id c; date' }],
-      ['failing SPF', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=cf2024-1; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; spf=softfail smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }],
-      ['no signature as the zone', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }],
-      ['a failing signature as the zone', { verdict: 'Authentication-Results: mx.google.com; dkim=fail header.i=@mydomain.example header.s=cf2024-1; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }],
-      ['the zone signed with another selector', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=s1; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }],
-      ['only Email Sending’s signature as Cloudflare', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=cf2024-1; dkim=pass header.i=@cloudflare-smtp.net header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }],
-      ['a hop from Email Sending’s .com servers', { hop: 'Received: from a-b.cloudflare-smtp.com (a-b.cloudflare-smtp.com. [104.30.16.10]) by mx.google.com with ESMTPS id c; date' }],
-      ['no signature as Email Routing', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }],
-      ['an envelope sender on another domain than the signature', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=cf2024-1; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@otherdomain.example' }],
-      ['a different hop directly below the receiver’s', { routing: 'Received: from mail.attacker.example (198.51.100.7) by mx.attacker.example with ESMTPS id d for <proxmox@mydomain.example>; date' }],
-      ['Email Routing’s hop with no for address', { routing: 'Received: from bg-bag.cloudflare-smtp.net (104.30.16.106) by cloudflare-email.net (cloudflare) id hvutSykKNXV6; date' }],
-    ])('with %s', async (_name, overrides) => {
-      expect(forwardingVerdicts(await forward(overrides))).toEqual(failed)
+    it.each<[string, Forward, string]>([
+      ['a hop outside Cloudflare’s range', { hop: 'Received: from i-ba.cloudflare-email.net (i-ba.cloudflare-email.net. [198.51.100.7]) by mx.google.com with ESMTPS id c; date' }, 'hop'],
+      ['a hop from Email Sending', { hop: 'Received: from i-ba.cloudflare-email.net (bg-bag.cloudflare-smtp.net. [104.30.16.106]) by mx.google.com with ESMTPS id c; date' }, 'hop'],
+      ['a hop with no reverse DNS name', { hop: 'Received: from i-ba.cloudflare-email.net (unknown [104.30.8.10]) by mx.google.com with ESMTPS id c; date' }, 'hop'],
+      ['failing SPF', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=cf2024-1; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; spf=softfail smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }, 'spf'],
+      ['no signature as the zone', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }, 'zone-signature'],
+      ['a failing signature as the zone', { verdict: 'Authentication-Results: mx.google.com; dkim=fail header.i=@mydomain.example header.s=cf2024-1; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }, 'zone-signature'],
+      ['the zone signed with another selector', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=s1; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }, 'zone-signature'],
+      ['only Email Sending’s signature as Cloudflare', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=cf2024-1; dkim=pass header.i=@cloudflare-smtp.net header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }, 'forwarder-signature'],
+      ['a hop from Email Sending’s .com servers', { hop: 'Received: from a-b.cloudflare-smtp.com (a-b.cloudflare-smtp.com. [104.30.16.10]) by mx.google.com with ESMTPS id c; date' }, 'hop'],
+      ['no signature as Email Routing', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }, 'forwarder-signature'],
+      ['an envelope sender on another domain than the signature', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=cf2024-1; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@otherdomain.example' }, 'zone-signature'],
+      ['a different hop directly below the receiver’s', { routing: 'Received: from mail.attacker.example (198.51.100.7) by mx.attacker.example with ESMTPS id d for <proxmox@mydomain.example>; date' }, 'routing-received'],
+      ['Email Routing’s hop with no for address', { routing: 'Received: from bg-bag.cloudflare-smtp.net (104.30.16.106) by cloudflare-email.net (cloudflare) id hvutSykKNXV6; date' }, 'alias'],
+    ])('with %s', async (_name, overrides, check) => {
+      expect(forwardingVerdicts(await forward(overrides))).toEqual(failedCheck(check))
     })
 
     it('drops an alias on another domain than the zone', async () => {
       const email = await forward({
         routing: 'Received: from bg-bag.cloudflare-smtp.net (104.30.16.106) by cloudflare-email.net (cloudflare) id x for <proxmox@otherdomain.example>; date',
       })
-      expect(forwardingVerdicts(email)).toEqual(failed)
+      expect(forwardingVerdicts(email)).toEqual(failedCheck('alias-domain'))
     })
 
     it("when a sender forges Email Routing's Received under another provider's hop", async () => {
@@ -199,5 +200,69 @@ describe('reply alias with the Cloudflare forwarder', () => {
 
   it('picks nothing on mydomain for a forward through another zone', async () => {
     expect(await pick(await otherZone())).toEqual({ account: null, alias: null })
+  })
+})
+
+describe('failure report', () => {
+  const failure = async (overrides: Forward, receivers?: Parameters<typeof forwardingVerdicts>[1]) => {
+    const [verdict] = forwardingVerdicts(await forward(overrides), receivers)
+    expect(verdict.record).toBeNull()
+    return verdict.failure!
+  }
+
+  it("masks the user's addresses and domains, and keeps what the checks read", async () => {
+    const { report } = await failure({}, [])
+    expect(report).not.toMatch(/mydomain|proxmox|ndrdrop|me@/)
+    expect(report).toContain('Receiving server: not recognised')
+    expect(report).toContain('Failed check: receiver')
+    expect(report).toContain('[104.30.8.10]')
+    expect(report).toContain('by cloudflare-email.net (cloudflare)')
+    expect(report).toContain('header.s=cf2024-1')
+    expect(report).toContain('header.i=@cloudflare-email.net')
+    // The same address and domain are masked the same way everywhere.
+    const alias = report.match(/by cloudflare-email\.net \(cloudflare\) id \S+ for <(user\d+@domain\d+\.example)>/)?.[1]
+    expect(alias).toBeDefined()
+    expect(report).toMatch(new RegExp(`^X-Forwarded-For: ${alias!.replace(/\./g, '\\.')} user\\d+@domain\\d+\\.example$`, 'm'))
+    expect(report).toContain(`smtp.mailfrom=cfbounces+user`)
+    expect(report).toContain(`@${alias!.split('@')[1]} designates 104.30.8.10`)
+  })
+
+  it('cuts signature values and leaves out headers the checks don’t read', async () => {
+    const { report } = await failure({}, [])
+    expect(report).toContain('header.b=…')
+    expect(report).not.toMatch(/V4b6JBbZ|bjyJ2Rd8/)
+    expect(report).not.toMatch(/^(From|To|Subject|Delivered-To):/m)
+  })
+
+  it("masks IP addresses outside Cloudflare's ranges", async () => {
+    const { check, detail, report } = await failure({
+      hop: 'Received: from i-ba.cloudflare-email.net (mail.attacker.example. [198.51.100.7]) by mx.google.com with ESMTPS id c; date',
+    })
+    expect(check).toBe('hop')
+    expect(detail).toBe('mail.attacker.example [ipv4]')
+    expect(report).not.toContain('198.51.100.7')
+    expect(report).toContain('(104.30.16.106)')
+  })
+
+  it('masks the detail like the report', async () => {
+    const { check, detail, report } = await failure({
+      routing: 'Received: from bg-bag.cloudflare-smtp.net (104.30.16.106) by mx.mydomain.example with ESMTPS id x for <proxmox@mydomain.example>; date',
+    })
+    expect(check).toBe('routing-received')
+    expect(detail).toMatch(/^by mx\.domain\d+\.example$/)
+    expect(report).toContain(`Failed check: routing-received (${detail})`)
+    expect(report).toContain(`${detail!.slice(3)} with ESMTPS`)
+  })
+
+  it('keeps the shape of an SRS envelope sender', async () => {
+    const { report } = await failure(
+      {
+        verdict:
+          'Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=cf2024-1; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; spf=pass smtp.mailfrom="SRS0=-Nk3=gj=go.onshape.example=bounce@mydomain.example"; dmarc=pass header.from=onshape.example',
+      },
+      [],
+    )
+    expect(report).toMatch(/smtp\.mailfrom="SRS0=user\d+@domain1\.example"/)
+    expect(report).not.toContain('onshape')
   })
 })

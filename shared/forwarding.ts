@@ -3,6 +3,24 @@
  * `functions/_lib/mail/forwarding`) and the reply alias pickers apply them.
  */
 
+/** Why a forwarder's checks failed, for the notice on the message. */
+export interface ForwarderFailure {
+  /**
+   * The check that failed, such as `hop`, `spf` or `routing-received`. Codes
+   * are the forwarder's own, plus `receiver` (no receiver recognised the
+   * receiving server's hop) and `alias-domain` (the alias isn't on the domain
+   * the hop is tied to).
+   */
+  check: string
+  /** What the check found instead, masked, when there's something useful to show. */
+  detail: string | null
+  /**
+   * The headers the checks read, with addresses, the user's domains and other
+   * IP addresses masked and signatures cut, ready to be copied into a report.
+   */
+  report: string
+}
+
 export interface ForwarderVerdict {
   /** Forwarder id, such as `cloudflare`. */
   forwarder: string
@@ -16,6 +34,8 @@ export interface ForwarderVerdict {
    * failed or couldn't run. Null means no forwarding header in scope is trusted.
    */
   record: { alias: string; domain: string } | null
+  /** Why validation failed. Only set when `record` is null. */
+  failure?: ForwarderFailure
 }
 
 const domainOf = (email: string): string => {
@@ -48,4 +68,19 @@ export function governedForwarded(forwarded: string[], verdicts: ForwarderVerdic
     const governing = verdicts.filter((verdict) => verdict.scope === null || verdict.scope.includes(domain))
     return governing.every((verdict) => verdict.record?.alias === address)
   })
+}
+
+/**
+ * Failed verdicts that cost the message a forwarding address: a governed
+ * address was dropped because the forwarder's checks failed. A failed verdict
+ * that drops nothing, such as on mail sent directly through Cloudflare Email
+ * Sending, changes nothing for the reply and isn't worth a notice.
+ */
+export function failedForwards(forwarded: string[], verdicts: ForwarderVerdict[], receivingEmail = ''): ForwarderVerdict[] {
+  const receiving = receivingEmail.trim().toLowerCase()
+  const addresses = forwarded.map((email) => email.trim().toLowerCase()).filter((email) => email !== '' && email !== receiving)
+  return verdicts.filter(
+    (verdict) =>
+      verdict.record === null && addresses.some((email) => verdict.scope === null || verdict.scope.includes(domainOf(email))),
+  )
 }

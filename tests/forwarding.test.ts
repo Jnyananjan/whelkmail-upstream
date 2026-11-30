@@ -9,7 +9,7 @@ import {
 } from '../functions/_lib/mail/forwarding'
 import { dkimDomain, parseAuthResults, parseReceived } from '../functions/_lib/mail/forwarding/headers'
 import { aliasAddresses, parseHeaders, verifiedDomains } from '../functions/_lib/mail/parse'
-import { type ForwarderVerdict, governedForwarded } from '../shared/forwarding'
+import { type ForwarderVerdict, failedForwards, governedForwarded } from '../shared/forwarding'
 import { pickDomainAlias, pickReplyAccount } from '../shared/from-address'
 
 describe('parseReceived', () => {
@@ -262,18 +262,20 @@ describe('forwardingVerdicts', () => {
   it("fails closed when no receiver recognises the hop, without validating", () => {
     const validate = vi.fn(() => ({ alias: 'shop@mydomain.example', domain: 'mydomain.example' }))
     expect(forwardingVerdicts({ headers }, [blind], [forwarder({ validate })])).toEqual([
-      { forwarder: 'test-forwarder', scope: null, record: null },
+      { forwarder: 'test-forwarder', scope: null, record: null, failure: expect.objectContaining({ check: 'receiver', detail: null }) },
     ])
     expect(validate).not.toHaveBeenCalled()
   })
 
-  it('fails closed when validation fails', () => {
-    expect(forwardingVerdicts({ headers }, [receiver], [forwarder({ validate: () => null })])[0].record).toBeNull()
+  it('fails closed when validation fails, with the check that failed', () => {
+    const [verdict] = forwardingVerdicts({ headers }, [receiver], [forwarder({ validate: () => ({ failed: 'spf', detail: 'spf=fail' }) })])
+    expect(verdict.record).toBeNull()
+    expect(verdict.failure).toMatchObject({ check: 'spf', detail: 'spf=fail' })
   })
 
   it("drops a record whose alias isn't on the domain the hop is tied to", () => {
     const untied = forwarder({ validate: () => ({ alias: 'shop@mydomain.example', domain: 'otherdomain.example' }) })
-    expect(forwardingVerdicts({ headers }, [receiver], [untied])[0].record).toBeNull()
+    expect(forwardingVerdicts({ headers }, [receiver], [untied])[0]).toMatchObject({ record: null, failure: { check: 'alias-domain' } })
     const sub = forwarder({ validate: () => ({ alias: 'shop@sub.mydomain.example', domain: 'mydomain.example' }) })
     expect(forwardingVerdicts({ headers }, [receiver], [sub])[0].record).toBeNull()
   })
@@ -320,6 +322,30 @@ describe('governedForwarded', () => {
     expect(governedForwarded(forwarded, [valid, { ...valid, forwarder: 'other', record: null }], 'me@inbox.example')).toEqual([
       'me@inbox.example',
     ])
+  })
+})
+
+describe('failedForwards', () => {
+  const failed: ForwarderVerdict = {
+    forwarder: 'test-forwarder',
+    scope: null,
+    record: null,
+    failure: { check: 'hop', detail: null, report: '' },
+  }
+
+  it('reports a failed verdict that dropped a forwarding address', () => {
+    expect(failedForwards(['me@inbox.example', 'shop@mydomain.example'], [failed], 'me@inbox.example')).toEqual([failed])
+  })
+
+  it("ignores a failed verdict when the only address is the mailbox's own", () => {
+    expect(failedForwards(['Me@Inbox.example'], [failed], 'me@inbox.example')).toEqual([])
+    expect(failedForwards([], [failed], 'me@inbox.example')).toEqual([])
+  })
+
+  it('ignores validated verdicts and addresses outside the scope', () => {
+    const valid: ForwarderVerdict = { ...failed, record: { alias: 'shop@mydomain.example', domain: 'mydomain.example' } }
+    expect(failedForwards(['shop@mydomain.example'], [valid])).toEqual([])
+    expect(failedForwards(['a@elsewhere.example'], [{ ...failed, scope: ['mydomain.example'] }])).toEqual([])
   })
 })
 
