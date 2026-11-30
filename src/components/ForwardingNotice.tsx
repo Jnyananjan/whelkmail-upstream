@@ -41,11 +41,9 @@ function issueUrl(verdict: ForwarderVerdict, version: string): string {
   const intro = [
     `WhelkMail couldn't verify a message forwarded by ${name}, so it didn't reply from the forwarding address.`,
     '',
-    '| Forwarder | Receiving server | Failed check |',
-    '|---|---|---|',
-    `| ${name} | ${failure.receiver ? nameOf(failure.receiver) : 'not recognised'} | ${check} |`,
-    '',
-    `WhelkMail version: ${version}`,
+    '| WhelkMail | Forwarder | Receiving server | Failed check |',
+    '|---|---|---|---|',
+    `| ${version} | ${name} | ${failure.receiver ? nameOf(failure.receiver) : 'not recognised'} | ${check} |`,
     '',
   ]
   const title = `Forwarding check failed: ${name} (${failure.check})`
