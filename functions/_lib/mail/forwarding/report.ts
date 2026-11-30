@@ -63,12 +63,20 @@ const cutValues = (text: string): string =>
     .replace(/\bid\s+[^\s;()]+/g, 'id …')
 
 /**
- * DKIM selectors that stay readable: Cloudflare's, which the checks read, and
- * the generic ones providers use. Any other selector is the sender's own
- * choice and may name them, so it's masked.
+ * Whether a DKIM selector stays readable: any selector a known provider signs
+ * with, Cloudflare-style ones (`cf2024-1`, a rotated `cf2025-1`, `cf-bounce`),
+ * which Cloudflare also uses when signing as the user's domain and the checks
+ * read, and generic ones (dates, `selector1`, `s1024`, `arc-…`). Any other
+ * selector is a sender's own choice and may name them.
  */
-const isKnownSelector = (selector: string): boolean =>
-  /^(?:cf2024-1|cf-bounce|selector\d|s\d+|\d+|arc-\d+)$/i.test(selector)
+const isReadableSelector = (selector: string, domain: string | null): boolean =>
+  (domain !== null && isProviderDomain(domain)) ||
+  /^(?:cf\d{4}-\d+|cf-bounce|selector\d+|s\d+|\d+|arc-\d+)$/i.test(selector)
+
+// A selector, and the domain it signs for: DKIM `d=` or `header.d=`, or the
+// domain of `header.i=`, in the same signature or result.
+const SELECTOR = /(^|[\s;.])(s|header\.s)\s*=\s*([^\s;]+)/g
+const SIGNING_DOMAIN = /(?:^|[\s;.])(?:d|header\.d)\s*=\s*"?([^\s;"]+)|\bheader\.i\s*=\s*"?[^\s;"@]*@([^\s;"]+)/i
 
 /** Local parts that say nothing about the user. */
 const PUBLIC_LOCAL_PARTS = new Set(['postmaster', 'mailer-daemon'])
@@ -159,7 +167,7 @@ class Masker {
   }
 
   mask(text: string): string {
-    let masked = text
+    let masked = this.maskSelectors(text)
     // Longest first, so a domain inside another is handled with it. Every
     // label in front of a masked domain is masked too, each the same way
     // everywhere, so `a.b.mydomain` stays a subdomain of `b.mydomain`.
@@ -169,9 +177,6 @@ class Masker {
         (_match, prefix: string) => `${this.maskLabels(prefix)}${placeholder}`,
       )
     }
-    masked = masked.replace(/(^|[\s;.])(s|header\.s)\s*=\s*([^\s;]+)/g, (match, before: string, key: string, selector: string) =>
-      isKnownSelector(selector) ? match : `${before}${key}=${this.maskSelector(selector)}`,
-    )
     masked = masked.replace(ADDRESS, (_match, local: string, domain: string) => {
       const key = local.match(PROPERTY_KEY)?.[0] ?? ''
       return `${key}${this.maskLocal(local.slice(key.length))}@${domain}`
@@ -181,6 +186,31 @@ class Masker {
       .replace(IPV6, (ip) => (!isIpAddress(ip) || this.keepIp(ip) ? ip : 'ipv6'))
       .replace(IPV4, (ip) => (!isIpAddress(ip) || this.keepIp(ip) ? ip : 'ipv4'))
       .replace(LEFT_BEFORE_AT, (match, local: string) => (MASKED_LOCAL.test(local) ? match : 'user@'))
+  }
+
+  /**
+   * `text` with selectors masked unless readable. A DKIM-Signature is one
+   * signature, so its `d=` counts for the whole header; elsewhere each result
+   * (between `;`) has its own.
+   */
+  private maskSelectors(text: string): string {
+    const signature = /^DKIM-Signature:/i.test(text)
+    const domainOf = (part: string): string | null => {
+      const found = part.match(SIGNING_DOMAIN)
+      const domain = found?.[1] ?? found?.[2]
+      return domain ? domain.toLowerCase().replace(/\.$/, '') : null
+    }
+    const mask = (part: string, domain: string | null) =>
+      part.replace(SELECTOR, (match, before: string, key: string, selector: string) =>
+        isReadableSelector(selector, domain) ? match : `${before}${key}=${this.maskSelector(selector)}`,
+      )
+    if (signature) {
+      return mask(text, domainOf(text))
+    }
+    return text
+      .split(';')
+      .map((part) => mask(part, domainOf(part)))
+      .join(';')
   }
 
   private maskSelector(selector: string): string {

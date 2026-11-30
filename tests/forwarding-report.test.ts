@@ -128,6 +128,17 @@ describe('failureReport masking', () => {
     expect(text).toMatch(/header\.s=cf2024-1.*header\.s=20260707.*header\.s=selector1/)
   })
 
+  it("keeps a rotated Cloudflare selector and any selector a provider signs with", () => {
+    const { report: text } = report([
+      'Authentication-Results: mx.google.com; dkim=fail header.i=@private.example header.s=cf2025-1; dkim=pass header.i=@cloudflare-email.net header.s=cf2025-1; dkim=pass header.d=protonmail.com header.s=protonmail3; dkim=pass header.i=@private.example header.s=homelab',
+      'DKIM-Signature: v=1; a=rsa-sha256; s=custom-key; d=google.com; bh=x; b=y',
+    ])
+    expect(text).toContain('header.s=cf2025-1; dkim=pass header.i=@cloudflare-email.net header.s=cf2025-1')
+    expect(text).toContain('header.s=protonmail3')
+    expect(text).toContain('s=custom-key; d=google.com')
+    expect(text).not.toContain('homelab')
+  })
+
   it('stays fast on long tokens', () => {
     const long = `${'a1-'.repeat(4000)}x`
     const started = Date.now()
