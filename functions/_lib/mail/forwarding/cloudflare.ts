@@ -30,18 +30,33 @@ import { inRange } from './ip'
 /** Cloudflare's email servers, from `_spf.mx.cloudflare.net`. */
 const CLOUDFLARE_RANGES = ['104.30.0.0/19', '2405:8100:c000::/38']
 
-/** Host name of Email Routing: its servers' reverse DNS suffix, and the `by` name of its own `Received`. */
-const ROUTING_HOST = 'cloudflare-email.net'
+/**
+ * Email Routing's outbound host names: the reverse DNS of its servers is a
+ * name under one of these. Each has its own part of the range (`.net` in
+ * `104.30.0.0/22` and `104.30.8.0/22`, `.org` in `104.30.4.0/22`, `.com` in
+ * `104.30.12.0/22`); only `.net` has been seen in forwarded mail so far.
+ */
+const ROUTING_HOSTS = ['cloudflare-email.net', 'cloudflare-email.org', 'cloudflare-email.com']
+
+/** The `by` name in Email Routing's own `Received`, written when it accepts the message. */
+const ROUTING_BY = 'cloudflare-email.net'
 
 /** Selector Cloudflare signs with, as the zone and as itself. */
 const SELECTOR = 'cf2024-1'
 
+/**
+ * Domains Email Routing signs as itself. Forwarded mail has been seen signed
+ * as `cloudflare-email.net`, while Cloudflare's postmaster page names
+ * `email.cloudflare.net`; all four publish the same `cf2024-1` key.
+ */
+const ROUTING_DKIM_DOMAINS = ['cloudflare-email.net', 'cloudflare-email.org', 'cloudflare-email.com', 'email.cloudflare.net']
+
 /** Cloudflare's own signing domains, for Email Routing and Email Sending. */
-const CLOUDFLARE_DKIM_DOMAINS = ['cloudflare-email.net', 'cloudflare-smtp.net']
+const CLOUDFLARE_DKIM_DOMAINS = [...ROUTING_DKIM_DOMAINS, 'cloudflare-smtp.net', 'cloudflare-smtp.com']
 
 const inCloudflareRange = (ip: string | null): boolean => ip !== null && CLOUDFLARE_RANGES.some((range) => inRange(ip, range))
 
-const isRoutingHost = (host: string | null): boolean => host !== null && host.endsWith(`.${ROUTING_HOST}`)
+const isRoutingHost = (host: string | null): boolean => host !== null && ROUTING_HOSTS.some((suffix) => host.endsWith(`.${suffix}`))
 
 const cloudflareSigned = (result: AuthResult): boolean =>
   result.method === 'dkim' && result.result === 'pass' && result.props['header.s']?.toLowerCase() === SELECTOR
@@ -54,7 +69,7 @@ const cloudflareSigned = (result: AuthResult): boolean =>
  */
 function identify({ headers, hop }: ForwarderContext): { scope: string[] | null } | undefined {
   const fromCloudflare = hop !== null && (inCloudflareRange(hop.received.ip) || isRoutingHost(hop.received.host))
-  const routingHop = headers.some((header) => header.key === 'received' && parseReceived(header.value).by === ROUTING_HOST)
+  const routingHop = headers.some((header) => header.key === 'received' && parseReceived(header.value).by === ROUTING_BY)
   const zoneSigned =
     hop?.authResults?.results.some((result) => {
       const domain = dkimDomain(result)
@@ -89,13 +104,17 @@ function validate({ headers, hop }: ForwarderContext & { hop: ReceivingHop }): F
   if (!zone) {
     return null
   }
-  const signed = (domain: string) => hop.authResults!.results.some((result) => cloudflareSigned(result) && dkimDomain(result) === domain)
-  if (!signed(zone) || !signed(ROUTING_HOST)) {
+  const signedAs = (domains: string[]) =>
+    hop.authResults!.results.some((result) => {
+      const domain = dkimDomain(result)
+      return cloudflareSigned(result) && domain !== null && domains.includes(domain)
+    })
+  if (!signedAs([zone]) || !signedAs(ROUTING_DKIM_DOMAINS)) {
     return null
   }
   const below = headers.slice(hop.index + 1).find((header) => header.key === 'received')
   const routing = below ? parseReceived(below.value) : null
-  if (routing?.by !== ROUTING_HOST || !routing.for) {
+  if (routing?.by !== ROUTING_BY || !routing.for) {
     return null
   }
   return { alias: routing.for, domain: zone }

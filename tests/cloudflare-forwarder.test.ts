@@ -67,6 +67,21 @@ describe('Cloudflare Email Routing forwarder', () => {
     expect(forwardingVerdicts(email)).toEqual(record('onshape@mydomain.example'))
   })
 
+  it.each([
+    ['cloudflare-email.org', '104.30.4.10'],
+    ['cloudflare-email.com', '104.30.12.10'],
+  ])('accepts a hop from Email Routing’s %s servers', async (suffix, ip) => {
+    const email = await forward({ hop: `Received: from a-b.${suffix} (a-b.${suffix}. [${ip}]) by mx.google.com with ESMTPS id c for <me@gmail.example>; date` })
+    expect(forwardingVerdicts(email)).toEqual(record('proxmox@mydomain.example'))
+  })
+
+  it.each(['cloudflare-email.org', 'cloudflare-email.com', 'email.cloudflare.net'])('accepts Email Routing’s signature as %s', async (domain) => {
+    const email = await forward({
+      verdict: `Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=cf2024-1; dkim=pass header.i=@${domain} header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example`,
+    })
+    expect(forwardingVerdicts(email)).toEqual(record('proxmox@mydomain.example'))
+  })
+
   it('ties a forward through another zone to that zone', async () => {
     expect(forwardingVerdicts(await otherZone())).toEqual(record('test@otherdomain.example', 'otherdomain.example'))
   })
@@ -108,6 +123,8 @@ describe('Cloudflare Email Routing forwarder', () => {
       ['no signature as the zone', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }],
       ['a failing signature as the zone', { verdict: 'Authentication-Results: mx.google.com; dkim=fail header.i=@mydomain.example header.s=cf2024-1; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }],
       ['the zone signed with another selector', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=s1; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }],
+      ['only Email Sending’s signature as Cloudflare', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=cf2024-1; dkim=pass header.i=@cloudflare-smtp.net header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }],
+      ['a hop from Email Sending’s .com servers', { hop: 'Received: from a-b.cloudflare-smtp.com (a-b.cloudflare-smtp.com. [104.30.16.10]) by mx.google.com with ESMTPS id c; date' }],
       ['no signature as Email Routing', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@mydomain.example' }],
       ['an envelope sender on another domain than the signature', { verdict: 'Authentication-Results: mx.google.com; dkim=pass header.i=@mydomain.example header.s=cf2024-1; dkim=pass header.i=@cloudflare-email.net header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+ndrdrop@otherdomain.example' }],
       ['a different hop directly below the receiver’s', { routing: 'Received: from mail.attacker.example (198.51.100.7) by mx.attacker.example with ESMTPS id d for <proxmox@mydomain.example>; date' }],
