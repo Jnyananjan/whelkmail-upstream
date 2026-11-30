@@ -1,5 +1,5 @@
 import type { Header } from 'postal-mime'
-import { isIpAddress, parseAuthResults, parseReceived } from './headers'
+import { isIpAddress, parseAuthResults, parseReceived, type ReceivedHeader } from './headers'
 import type { Receiver, ReceivingHop } from './index'
 
 /**
@@ -44,6 +44,16 @@ function isInternalHop(value: string): boolean {
   return address !== undefined && address.includes(':') && isIpAddress(address)
 }
 
+/** Gmail's own `Received` for the hop, before its verdict is looked at. */
+function gmailHop(headers: Header[]): { index: number; received: ReceivedHeader } | null {
+  const index = headers.findIndex((header) => header.key === 'received' && !isInternalHop(header.value))
+  if (index === -1) {
+    return null
+  }
+  const received = parseReceived(headers[index].value)
+  return received.by === GMAIL_MX && received.ip !== null ? { index, received } : null
+}
+
 /**
  * The hop at which Gmail accepted the message: the first `Received` header
  * below Gmail's internal hops, which must be `by mx.google.com` and record the
@@ -52,14 +62,11 @@ function isInternalHop(value: string): boolean {
  * server's hop above Gmail's or a missing verdict, gives no hop.
  */
 function findHop(headers: Header[]): ReceivingHop | null {
-  const index = headers.findIndex((header) => header.key === 'received' && !isInternalHop(header.value))
-  if (index === -1) {
+  const found = gmailHop(headers)
+  if (!found) {
     return null
   }
-  const received = parseReceived(headers[index].value)
-  if (received.by !== GMAIL_MX || received.ip === null) {
-    return null
-  }
+  const { index, received } = found
 
   let authResults = null
   for (const header of headers.slice(index + 1)) {
@@ -80,4 +87,10 @@ function findHop(headers: Header[]): ReceivingHop | null {
   return { receiver: gmail.id, index, received, authResults }
 }
 
-export const gmail: Receiver = { id: 'gmail', findHop }
+/**
+ * Gmail wrote the hop, whether or not its verdict could be read: tells a
+ * missing or unexpected verdict apart from mail Gmail didn't receive.
+ */
+const recognises = (headers: Header[]): boolean => gmailHop(headers) !== null
+
+export const gmail: Receiver = { id: 'gmail', findHop, recognises }

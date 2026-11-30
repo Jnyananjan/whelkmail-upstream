@@ -410,6 +410,11 @@ export interface ComposeSeed {
   fromEmail?: string | null
   /** Message-ID answered by this compose, so the copy threads too. */
   inReplyTo?: string | null
+  /**
+   * The answered message's forwarding couldn't be verified, so its forwarding
+   * headers weren't used to choose From (see the notice on the message).
+   */
+  forwardingUnverified?: boolean
   references?: string | null
 
   to: string[]

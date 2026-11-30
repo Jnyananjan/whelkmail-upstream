@@ -33,6 +33,7 @@ import { pickSyncRequests } from './lib/sync-queue'
 import { errorText } from './lib/errors'
 import { syncPushSubscription } from './lib/push'
 import { syncSignature } from './lib/sync-signature'
+import { failedForwards } from '../shared/forwarding'
 import { domainOf, pickDomainAlias, pickReplyAccount } from '../shared/from-address'
 import { mergePage } from '../shared/paging'
 import { pickReplySender } from './lib/sender'
@@ -1193,6 +1194,20 @@ export default function App() {
     })
   }
 
+  /**
+   * Failed forwarder checks worth a notice on `message`: those that dropped a
+   * forwarding address on the domain of one of the user's accounts, so the
+   * forwarding headers couldn't choose the reply address.
+   */
+  function forwardingFailuresFor(message: MessageDetail | null) {
+    if (!message || message.folder === 'sent') {
+      return []
+    }
+    const domains = new Set(accounts.map((item) => domainOf(item.email)).filter(Boolean))
+    const forwarded = (message.aliasAddresses ?? []).filter((email) => domains.has(domainOf(email)))
+    return failedForwards(forwarded, message.forwarding ?? [], message.accountEmail)
+  }
+
   /** The address on `account`'s domain that `message` was sent to, if it may send as it. */
   function domainAliasFor(message: MessageDetail, account: Account): string | null {
     if (account.kind !== 'relay' || !account.relayAnyAddress) {
@@ -1294,6 +1309,7 @@ export default function App() {
     openCompose(null, {
       accountId: sendingAccountId,
       fromEmail,
+      forwardingUnverified: forwardingFailuresFor(message).length > 0,
       inReplyTo: message.messageId,
       references: message.references,
       to,
@@ -2247,6 +2263,7 @@ export default function App() {
                 />
                 <ReadingPane
                   message={detail}
+                  forwardingFailures={forwardingFailuresFor(detail)}
                   thread={threadMessages}
                   onSelectMessage={(id) => void selectMessage(id)}
                   labels={labels}
@@ -2298,6 +2315,7 @@ export default function App() {
             ) : selectedMessageId ? (
               <ReadingPane
                 message={detail}
+                forwardingFailures={forwardingFailuresFor(detail)}
                 thread={threadMessages}
                 onSelectMessage={(id) => void selectMessage(id)}
                 labels={labels}

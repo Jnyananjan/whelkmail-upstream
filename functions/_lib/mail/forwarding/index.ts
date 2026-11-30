@@ -4,6 +4,8 @@ import { domainOf } from '../../../../shared/from-address'
 import { cloudflare } from './cloudflare'
 import { gmail } from './gmail'
 import { type AuthResults, type ReceivedHeader } from './headers'
+import { inRange } from './ip'
+import { failureReport } from './report'
 
 /**
  * Validating forwarding headers against the forwarder that wrote them.
@@ -24,8 +26,9 @@ import { type AuthResults, type ReceivedHeader } from './headers'
  * the checks stricter. An identified message is then validated (`validate`)
  * from the receiver's hop. When no receiver recognises the hop, the message
  * fails closed: the verdict carries no record, and no forwarding header in its
- * scope is trusted. Messages no forwarder identifies keep the existing
- * DKIM-based rules (`verifiedDomains()`).
+ * scope is trusted. A failed verdict says which check failed and carries a
+ * masked report of the headers, for the notice on the message. Messages no
+ * forwarder identifies keep the existing DKIM-based rules (`verifiedDomains()`).
  */
 
 export interface ReceivingHop {
@@ -45,6 +48,12 @@ export interface Receiver {
    * the headers aren't this provider's or can't be read reliably.
    */
   findHop(headers: Header[]): ReceivingHop | null
+  /**
+   * Whether this provider wrote the receiving hop, even when `findHop` can't
+   * use it (such as a missing or unexpected verdict). Only used to say why a
+   * check failed, never to trust anything.
+   */
+  recognises?(headers: Header[]): boolean
 }
 
 export interface ForwarderContext {
@@ -60,8 +69,16 @@ export interface ForwarderRecord {
   domain: string
 }
 
+/** A failed check: its code (`hop`, `spf`, …) and what it found instead. */
+export interface ForwarderFailed {
+  failed: string
+  detail?: string | null
+}
+
 export interface Forwarder {
   id: string
+  /** The forwarder's published server ranges, whose addresses a report leaves unmasked. */
+  ranges?: string[]
   /**
    * Whether the message shows signs of this forwarder. Returns the domains whose
    * forwarding headers the forwarder's checks then govern (`null` for all of
@@ -70,9 +87,10 @@ export interface Forwarder {
   identify(context: ForwarderContext): { scope: string[] | null } | undefined
   /**
    * The forwarder's record of the alias, when every check passes from the
-   * receiving server's hop. Only called with a hop.
+   * receiving server's hop, or the first check that failed. Only called with a
+   * hop.
    */
-  validate(context: ForwarderContext & { hop: ReceivingHop }): ForwarderRecord | null
+  validate(context: ForwarderContext & { hop: ReceivingHop }): ForwarderRecord | ForwarderFailed
 }
 
 /** Receiving providers with known hop formats. Added one per provider. */
@@ -106,17 +124,34 @@ export function forwardingVerdicts(
   }
   const headers = email.headers ?? []
   const hop = findReceivingHop(headers, receivers)
+  // A receiver that wrote the hop but whose verdict couldn't be used.
+  const unusedReceiver = hop ? null : (receivers.find((receiver) => receiver.recognises?.(headers)) ?? null)
   const verdicts: ForwarderVerdict[] = []
   for (const forwarder of forwarders) {
     const identified = forwarder.identify({ headers, hop })
     if (!identified) {
       continue
     }
-    const record = hop ? forwarder.validate({ headers, hop }) : null
+    const scope = identified.scope?.map((domain) => domain.toLowerCase()) ?? null
+    const result: ForwarderRecord | ForwarderFailed = hop
+      ? forwarder.validate({ headers, hop })
+      : { failed: unusedReceiver ? 'verdict' : 'receiver' }
+    if (!('failed' in result) && isTied(result)) {
+      verdicts.push({ forwarder: forwarder.id, scope, record: { alias: result.alias.toLowerCase(), domain: result.domain.toLowerCase() } })
+      continue
+    }
+    const failed: ForwarderFailed = 'failed' in result ? result : { failed: 'alias-domain' }
+    const { detail, report } = failureReport({
+      headers,
+      hop,
+      detail: failed.detail ?? null,
+      keepIp: (ip) => forwarders.some((item) => item.ranges?.some((range) => inRange(ip, range))),
+    })
     verdicts.push({
       forwarder: forwarder.id,
-      scope: identified.scope?.map((domain) => domain.toLowerCase()) ?? null,
-      record: record && isTied(record) ? { alias: record.alias.toLowerCase(), domain: record.domain.toLowerCase() } : null,
+      scope,
+      record: null,
+      failure: { check: failed.failed, detail, receiver: hop?.receiver ?? unusedReceiver?.id ?? null, report },
     })
   }
   return verdicts

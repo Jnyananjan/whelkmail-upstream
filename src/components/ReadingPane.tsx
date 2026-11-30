@@ -16,8 +16,10 @@ import {
   Tag,
   Trash2,
 } from 'lucide-react'
+import type { ForwarderVerdict } from '../../shared/forwarding'
 import type { FolderInfo, Label, MessageDetail, MessageSummary } from '../../shared/types'
 import { useI18n } from '../i18n'
+import { ForwardingNotice } from './ForwardingNotice'
 import { splitQuotedText } from '../lib/quotes'
 import { useTheme } from '../lib/theme'
 import {
@@ -44,6 +46,8 @@ interface ReadingPaneProps {
   attachmentUrl: (index: number) => string
   onBack?: () => void
   onReply: (all: boolean) => void
+  /** Failed forwarder checks that cost the message its forwarding address (`failedForwards()`). */
+  forwardingFailures?: ForwarderVerdict[]
   onSetLabels: (labelIds: string[]) => void
   onDelete?: () => void
   onToggleSpam?: () => void
@@ -152,6 +156,7 @@ export function ReadingPane({
   attachmentUrl,
   onBack,
   onReply,
+  forwardingFailures = [],
   onSetLabels,
   onDelete,
   onToggleSpam,
@@ -500,6 +505,7 @@ export function ReadingPane({
               </div>
 
               <div className="mt-5">
+                <ForwardingNotice verdicts={forwardingFailures} />
                 {html ? (
                   <>
                     {hasImages && !showImages ? (
