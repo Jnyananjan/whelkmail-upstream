@@ -48,6 +48,12 @@ export interface Receiver {
    * the headers aren't this provider's or can't be read reliably.
    */
   findHop(headers: Header[]): ReceivingHop | null
+  /**
+   * Whether this provider wrote the receiving hop, even when `findHop` can't
+   * use it (such as a missing or unexpected verdict). Only used to say why a
+   * check failed, never to trust anything.
+   */
+  recognises?(headers: Header[]): boolean
 }
 
 export interface ForwarderContext {
@@ -118,6 +124,8 @@ export function forwardingVerdicts(
   }
   const headers = email.headers ?? []
   const hop = findReceivingHop(headers, receivers)
+  // A receiver that wrote the hop but whose verdict couldn't be used.
+  const unusedReceiver = hop ? null : (receivers.find((receiver) => receiver.recognises?.(headers)) ?? null)
   const verdicts: ForwarderVerdict[] = []
   for (const forwarder of forwarders) {
     const identified = forwarder.identify({ headers, hop })
@@ -125,7 +133,9 @@ export function forwardingVerdicts(
       continue
     }
     const scope = identified.scope?.map((domain) => domain.toLowerCase()) ?? null
-    const result: ForwarderRecord | ForwarderFailed = hop ? forwarder.validate({ headers, hop }) : { failed: 'receiver' }
+    const result: ForwarderRecord | ForwarderFailed = hop
+      ? forwarder.validate({ headers, hop })
+      : { failed: unusedReceiver ? 'verdict' : 'receiver' }
     if (!('failed' in result) && isTied(result)) {
       verdicts.push({ forwarder: forwarder.id, scope, record: { alias: result.alias.toLowerCase(), domain: result.domain.toLowerCase() } })
       continue
@@ -141,7 +151,7 @@ export function forwardingVerdicts(
       forwarder: forwarder.id,
       scope,
       record: null,
-      failure: { check: failed.failed, detail, receiver: hop?.receiver ?? null, report },
+      failure: { check: failed.failed, detail, receiver: hop?.receiver ?? unusedReceiver?.id ?? null, report },
     })
   }
   return verdicts

@@ -234,6 +234,13 @@ describe('failure report', () => {
     expect(report).not.toMatch(/^(From|To|Subject|Delivered-To):/m)
   })
 
+  it("says the verdict failed, not the receiver, when Gmail's verdict is missing or another server's", async () => {
+    const other = await failure({ verdict: 'Authentication-Results: mx.attacker.example; dkim=pass header.i=@mydomain.example header.s=cf2024-1; spf=pass smtp.mailfrom=cfbounces+x@mydomain.example' })
+    expect(other).toMatchObject({ check: 'verdict', receiver: 'gmail' })
+    const missing = await failure({ verdict: 'X-Note: no verdict' })
+    expect(missing).toMatchObject({ check: 'verdict', receiver: 'gmail' })
+  })
+
   it('masks delivery ids', async () => {
     const { receiver, report } = await failure({ hop: 'Received: from x.example (x.example. [198.51.100.7]) by mx.google.com with ESMTPS id ffacd0b85a97d-4a65 for <me@gmail.example>; date' })
     expect(receiver).toBe('gmail')
