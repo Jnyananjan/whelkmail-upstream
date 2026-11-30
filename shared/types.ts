@@ -392,6 +392,11 @@ export interface SendPayload {
   fromEmail?: string
   /** Message-ID answered by this compose, so the copy threads too. */
   inReplyTo?: string | null
+  /**
+   * The answered message's forwarding couldn't be verified, so the reply
+   * doesn't use its forwarding address (see the notice on the message).
+   */
+  forwardingUnverified?: boolean
   references?: string | null
 
   draftId?: string
@@ -410,6 +415,11 @@ export interface ComposeSeed {
   fromEmail?: string | null
   /** Message-ID answered by this compose, so the copy threads too. */
   inReplyTo?: string | null
+  /**
+   * The answered message's forwarding couldn't be verified, so the reply
+   * doesn't use its forwarding address (see the notice on the message).
+   */
+  forwardingUnverified?: boolean
   references?: string | null
 
   to: string[]
@@ -435,6 +445,11 @@ export interface DraftSavePayload {
   accountId: string
   /** Message-ID answered by this compose, so the copy threads too. */
   inReplyTo?: string | null
+  /**
+   * The answered message's forwarding couldn't be verified, so the reply
+   * doesn't use its forwarding address (see the notice on the message).
+   */
+  forwardingUnverified?: boolean
   references?: string | null
 
   draftId?: string

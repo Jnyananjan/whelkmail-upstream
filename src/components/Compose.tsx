@@ -13,6 +13,7 @@ import {
   Send,
   Server,
   Trash2,
+  TriangleAlert,
   Type,
   X,
 } from 'lucide-react'
@@ -566,6 +567,16 @@ export function Compose({
                 {account ? `${account.displayName} <${account.email}>` : ''}
               </span>
             )}
+            {!initialDraft && seed?.forwardingUnverified ? (
+              <span
+                role="img"
+                title={t('compose.forwardingUnverified')}
+                aria-label={t('compose.forwardingUnverified')}
+                className="shrink-0 text-amber-600"
+              >
+                <TriangleAlert size={14} />
+              </span>
+            ) : null}
             {account ? (
               <span className="ml-auto flex items-center gap-1 text-[10px] text-muted">
                 {account.kind === 'imap' ? (

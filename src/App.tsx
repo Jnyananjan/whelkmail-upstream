@@ -1309,6 +1309,7 @@ export default function App() {
     openCompose(null, {
       accountId: sendingAccountId,
       fromEmail,
+      forwardingUnverified: forwardingFailuresFor(message).length > 0,
       inReplyTo: message.messageId,
       references: message.references,
       to,
